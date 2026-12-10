@@ -71,9 +71,10 @@ button:disabled{opacity:.5}
 .rund.knopfNav{color:var(--fg)}
 body.nacht .rund{color:var(--neon)}
 #btnLicht2 svg{width:20px;height:20px;display:block}
-#sumAlt{display:none;margin-top:8px;align-items:center;gap:10px;background:var(--knopf);border-radius:12px;padding:8px 10px;cursor:pointer}
-#sumAlt .strich{width:22px;height:6px;border-radius:3px;background:#5aa0d8;flex:none}
-#sumAlt .t{flex:1;font-size:14px}
+#sumAlt{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.altZeile{display:flex;align-items:center;gap:10px;background:var(--knopf);border-radius:12px;padding:8px 10px;cursor:pointer}
+.altZeile .strich{width:22px;height:6px;border-radius:3px;background:#5aa0d8;flex:none}
+.altZeile .t{flex:1;font-size:14px}
 #navStrasse{align-self:center;max-width:100%;box-sizing:border-box;background:var(--panel);border-radius:14px;padding:8px 14px;font-weight:700;font-size:16px;box-shadow:0 6px 18px rgba(16,60,40,.22);display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden}
 #navStrasse span.n{overflow:hidden;text-overflow:ellipsis}
 #navStrasse:empty{display:none}
@@ -145,7 +146,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
     </div>
     <div id="sumVergleich" class="klein-t" style="margin-top:4px"></div>
     <div id="sumAltInfo" class="klein-t" style="margin-top:4px"></div>
-    <div id="sumAlt" role="button" tabindex="0"><span class="strich"></span><span class="t" id="sumAltText"></span><button class="klein" id="btnAlt">Nehmen</button></div>
+    <div id="sumAlt"></div>
     <div id="sumHinweis"></div>
     <div class="reihe" style="margin-top:8px">
       <button class="klein" id="btnListe">☰ Abbiegungen</button>
@@ -234,6 +235,8 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   <div class="erkl">Nur beim Lkw-Profil: Straßen mit Lkw-Verbot (z. B. Zeichen 253) werden erlaubt, da es für Busse nicht gilt. Höhe, Breite, Gewicht bleiben geprüft.</div>
   <div class="feld">Achslast (t, optional)<input id="eAchslast" type="number" step="0.1" inputmode="decimal" placeholder="Standard"></div>
   <div class="feld">Achsanzahl (optional)<input id="eAchsen" type="number" step="1" inputmode="numeric" placeholder="Standard"></div>
+  <div class="feld">Alle Alternativen zeigen<input id="eAlleAlt" type="checkbox"></div>
+  <div class="erkl">An: alle Alternativen von Valhalla (bis zu 2), ohne Filter. Aus: nur eine, die höchstens 20 % / 15 min länger ist und wirklich anders verläuft.</div>
   <div class="feld">Vergleichsroute zeigen<input id="eVergleich" type="checkbox"></div>
   <div class="erkl">Berechnet zusätzlich die Route mit dem anderen Profil (grau gestrichelt).</div>
   <div class="feld">Sprachansagen<input id="eTon" type="checkbox"></div>
@@ -252,7 +255,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 'use strict';
 /* ---------- Einstellungen ---------- */
 const STANDARD = {profil:'bus', laenge:13, breite:2.55, hoehe:3.75, gewicht:12, speed:98, hgv:true,
-  achslast:'', achsen:'', vergleich:true, ton:true, nordenOben:false, nacht:'auto', t100:true, server:'https://valhalla1.openstreetmap.de'};
+  achslast:'', achsen:'', vergleich:true, alleAlt:true, ton:true, nordenOben:false, nacht:'auto', t100:true, server:'https://valhalla1.openstreetmap.de'};
 function laden(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
 function speichern(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 let E = Object.assign({}, STANDARD, laden('busnavi_einst', {}));
@@ -301,12 +304,12 @@ map.on('style.load', () => {
   const vor = map.getLayer('waterway_line_label') ? 'waterway_line_label' : undefined;
   map.addSource('vergleich', {type:'geojson', data:linie(vergleichKoord)});
   map.addSource('route', {type:'geojson', data:linie(routenKoord)});
-  map.addSource('alt', {type:'geojson', data:linie(altKoord)});
+  map.addSource('alt', {type:'geojson', data:altDaten()});
   map.addLayer({id:'alt-rand', type:'line', source:'alt', layout:{'line-join':'round', 'line-cap':'round'},
     paint:{'line-color':'#ffffff', 'line-width':['interpolate', ['linear'], ['zoom'], 8, 5, 16, 12]}}, vor);
   map.addLayer({id:'alt', type:'line', source:'alt', layout:{'line-join':'round', 'line-cap':'round'},
     paint:{'line-color':'#5aa0d8', 'line-width':['interpolate', ['linear'], ['zoom'], 8, 3, 16, 8], 'line-opacity':.9}}, vor);
-  map.on('click', 'alt', e => { if(e.originalEvent) e.originalEvent._altGeklickt = true; nimmAlternative(); });
+  map.on('click', 'alt', e => { if(e.originalEvent) e.originalEvent._altGeklickt = true; const f = e.features && e.features[0]; nimmAlternative(f ? +f.properties.i : 0); });
   map.on('mouseenter', 'alt', () => map.getCanvas().style.cursor = 'pointer');
   map.on('mouseleave', 'alt', () => map.getCanvas().style.cursor = '');
   map.addLayer({id:'vergleich', type:'line', source:'vergleich', layout:{'line-join':'round', 'line-cap':'round'},
@@ -384,10 +387,11 @@ function pruefeNacht(erzwingen){
 }
 setInterval(() => pruefeNacht(false), 60000);
 setTimeout(lichtKnopf, 0);
-let altKoord = null;
+let altKoord = null;   // Liste von Linien (Alternativen)
+function altDaten(){ return {type:'FeatureCollection', features:(altKoord || []).map((k, i) => Object.assign(linie(k), {properties:{i}}))}; }
 function setzeLinie(id, koord){
   if(id === 'route') routenKoord = koord; else if(id === 'alt') altKoord = koord; else vergleichKoord = koord;
-  const q = map.getSource && map.getSource(id); if(q) q.setData(linie(koord));
+  const q = map.getSource && map.getSource(id); if(q) q.setData(id === 'alt' ? altDaten() : linie(koord));
 }
 let aktPopup = null;
 function popupZu(){ if(aktPopup){ aktPopup.remove(); aktPopup = null; } }
@@ -600,8 +604,8 @@ async function berechne(){
     route = baueRoute(trip);
     zeichneRoute();
     altGeliefert = letzteAlternativen.length;
-    altRoute = sinnvolleAlternative(route, letzteAlternativen);
-    setzeLinie('alt', altRoute ? altRoute.form : null);
+    altRoutes = E.alleAlt ? letzteAlternativen.map(baueRoute) : [sinnvolleAlternative(route, letzteAlternativen)].filter(Boolean);
+    setzeLinie('alt', altRoutes.length ? altRoutes.map(r => r.form) : null);
     zeigeErgebnis();
     ladeStreckenInfo(route);
     status('Route berechnet', 1500);
@@ -618,7 +622,7 @@ async function berechne(){
   $('btnRoute').disabled = false;
 }
 /* ---------- Alternativroute: nur zeigen, wenn sie wirklich Sinn macht ---------- */
-let altRoute = null;
+let altRoutes = [];
 function abstandZuRoute(p, r){
   const f = r.form, cosLat = Math.cos(p[0] * Math.PI / 180); let best = Infinity;
   for(let i = 0; i < f.length - 1; i++){
@@ -655,25 +659,26 @@ function punktBeiRoute(r, e){
 let altGeliefert = 0, altGruende = [];
 function zeigeAlt(){
   const info = $('sumAltInfo');
-  if(info) info.textContent = (!altRoute && !navAktiv && route && !punkte.via)
-    ? (altGeliefert ? `Keine sinnvolle Alternative – verworfen: ${altGruende.join(', ')}. Eigenen Weg? „+ Über“ nutzen.` : 'Valhalla hat für diese Strecke keine Alternative geliefert') : '';
-  if(!altRoute || navAktiv){ $('sumAlt').style.display = 'none'; return; }
-  const dz = Math.round((altRoute.zeit - route.zeit) / 60);
-  const dzText = dz === 0 ? 'gleich schnell' : (dz > 0 ? '+' : '−') + Math.abs(dz) + ' min';
-  $('sumAltText').textContent = `Alternative: ${fmtZeit(altRoute.zeit)} (${dzText}) · ${fmtKm(altRoute.km)}`;
-  $('sumAlt').style.display = 'flex';
+  if(info) info.textContent = (!altRoutes.length && !navAktiv && route && !punkte.via)
+    ? (altGeliefert ? `Keine sinnvolle Alternative – verworfen: ${altGruende.join(', ')}. Alle zeigen: ⚙ › „Alle Alternativen zeigen“.` : 'Valhalla hat für diese Strecke keine Alternative geliefert') : '';
+  if(!altRoutes.length || navAktiv){ $('sumAlt').innerHTML = ''; return; }
+  $('sumAlt').innerHTML = altRoutes.map((a, i) => {
+    const dz = Math.round((a.zeit - route.zeit) / 60);
+    const dzText = dz === 0 ? 'gleich schnell' : (dz > 0 ? '+' : '−') + Math.abs(dz) + ' min';
+    return `<div class="altZeile" data-i="${i}" role="button" tabindex="0"><span class="strich"></span><span class="t">Alternative${altRoutes.length > 1 ? ' ' + (i + 1) : ''}: ${fmtZeit(a.zeit)} (${dzText}) · ${fmtKm(a.km)}</span><button class="klein">Nehmen</button></div>`;
+  }).join('');
 }
-function nimmAlternative(){
-  if(!altRoute || navAktiv) return;
-  [route, altRoute] = [altRoute, route];
-  setzeLinie('route', route.form); setzeLinie('alt', altRoute.form);
+function nimmAlternative(i){
+  const a = altRoutes[i || 0]; if(!a || navAktiv) return;
+  altRoutes[i || 0] = route; route = a;
+  setzeLinie('route', route.form); setzeLinie('alt', altRoutes.map(r => r.form));
   zeigeErgebnis(); ladeStreckenInfo(route);
   status('Alternative gewählt', 1500);
 }
-$('sumAlt').addEventListener('click', nimmAlternative);
+$('sumAlt').addEventListener('click', e => { const z = e.target.closest('.altZeile'); if(z) nimmAlternative(+z.dataset.i); });
 function zeichneRoute(){
   setzeLinie('vergleich', null);
-  if(navAktiv){ altRoute = null; setzeLinie('alt', null); }
+  if(navAktiv){ altRoutes = []; setzeLinie('alt', null); }
   $('sumVergleich').textContent = '';
   setzeLinie('route', route.form);
   if(!navAktiv){ kompakt(); requestAnimationFrame(uebersicht); }
@@ -685,7 +690,7 @@ function uebersicht(){
   if(stelleMarker){ stelleMarker.remove(); stelleMarker = null; }
   map.jumpTo({padding:{top:0, bottom:0, left:0, right:0}});
   const b = new maplibregl.LngLatBounds();
-  for(const p of routenKoord.concat(vergleichKoord || [], altKoord || [])) b.extend([p[1], p[0]]);
+  for(const p of routenKoord.concat(vergleichKoord || [], ...(altKoord || []))) b.extend([p[1], p[0]]);
   const oben = ($('planerKlein').offsetHeight || $('planer').offsetHeight || 0) + 20;
   const unten = ($('ergebnis').offsetHeight || 0) + 20;
   map.fitBounds(b, {padding:{top:oben, bottom:unten, left:30, right:30}, bearing:0, duration:600});
@@ -972,7 +977,7 @@ async function startNav(){
   navAktiv = true; folgen = true; angesagt = {}; abseitsZaehler = 0; zeigeIdx = -1;
   $('nav').style.display = 'block';
   drehModus(true); nordKnopf(); lichtKnopf(); map.jumpTo({zoom:17.6, pitch:E.nordenOben ? 0 : 45, padding:navPadding()});
-  merkeZiel(); setzeLinie('alt', null); altRoute = null;
+  merkeZiel(); setzeLinie('alt', null); altRoutes = [];
   Object.assign(A, {padding:null, start:false, fix:null, letzt:0, zoom:17.6, neigung:45, uebergangBis:0, routeNeu:false, naechstB:Infinity});
   $('btnZentrieren').classList.remove('aus');
   if(!posMarker) posMarker = new maplibregl.Marker({element:elMarker('<svg class="pos-icon" viewBox="0 0 34 34" style="width:44px;height:44px;overflow:visible"><circle cx="17" cy="17" r="17" fill="#6dff8f" opacity=".3"/><circle cx="17" cy="17" r="12.5" fill="#123d2a" stroke="#fff" stroke-width="2.5"/><path d="M17 8 L23.5 24 L17 20 L10.5 24 Z" fill="#7dff5a" style="filter:drop-shadow(0 0 3px #7dff5a)"/></svg>'),
@@ -999,7 +1004,7 @@ function stopNav(){
 function routeLeeren(){
   for(const m of [posMarker, stelleMarker]) if(m) m.remove();
   posMarker = stelleMarker = null;
-  setzeLinie('route', null); setzeLinie('vergleich', null); setzeLinie('alt', null); altRoute = null;
+  setzeLinie('route', null); setzeLinie('vergleich', null); setzeLinie('alt', null); altRoutes = [];
   ['start','via','ziel'].forEach(entfernePunkt); $('zeileVia').style.display = 'none';
   route = null; viaErreicht = false;
   $('ergebnis').style.display = 'none'; $('ergebnis').classList.remove('offen'); $('manoever').innerHTML = '';
@@ -1222,7 +1227,7 @@ $('favDatei').onchange = async e => {
 
 /* ---------- Einstellungsdialog ---------- */
 const eFelder = {profil:'eProfil', laenge:'eLaenge', breite:'eBreite', hoehe:'eHoehe', gewicht:'eGewicht', speed:'eSpeed',
-  hgv:'eHgv', achslast:'eAchslast', achsen:'eAchsen', vergleich:'eVergleich', ton:'eTon', nacht:'eNacht', t100:'eT100', server:'eServer'};
+  hgv:'eHgv', achslast:'eAchslast', achsen:'eAchsen', vergleich:'eVergleich', alleAlt:'eAlleAlt', ton:'eTon', nacht:'eNacht', t100:'eT100', server:'eServer'};
 function fuelleDialog(w){ for(const [k, id] of Object.entries(eFelder)){ const el = $(id); if(el.type === 'checkbox') el.checked = !!w[k]; else el.value = w[k]; } }
 $('btnEinst').onclick = () => { fuelleDialog(E); $('dlgEinst').showModal(); };
 $('btnEinstReset').onclick = () => fuelleDialog(STANDARD);
