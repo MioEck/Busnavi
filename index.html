@@ -144,6 +144,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
       <button class="haupt" id="btnStartNav">▶ Los</button>
     </div>
     <div id="sumVergleich" class="klein-t" style="margin-top:4px"></div>
+    <div id="sumAltInfo" class="klein-t" style="margin-top:4px"></div>
     <div id="sumAlt" role="button" tabindex="0"><span class="strich"></span><span class="t" id="sumAltText"></span><button class="klein" id="btnAlt">Nehmen</button></div>
     <div id="sumHinweis"></div>
     <div class="reihe" style="margin-top:8px">
@@ -597,6 +598,7 @@ async function berechne(){
     const trip = await valhalla(anf);
     route = baueRoute(trip);
     zeichneRoute();
+    altGeliefert = letzteAlternativen.length;
     altRoute = sinnvolleAlternative(route, letzteAlternativen);
     setzeLinie('alt', altRoute ? altRoute.form : null);
     zeigeErgebnis();
@@ -647,7 +649,11 @@ function punktBeiRoute(r, e){
   const seg = k[hi] - k[lo], t = seg ? (e - k[lo]) / seg : 0;
   return [f[lo][0] + (f[hi][0] - f[lo][0]) * t, f[lo][1] + (f[hi][1] - f[lo][1]) * t];
 }
+let altGeliefert = 0;
 function zeigeAlt(){
+  const info = $('sumAltInfo');
+  if(info) info.textContent = (!altRoute && !navAktiv && route && !punkte.via)
+    ? (altGeliefert ? `Keine sinnvolle Alternative (${altGeliefert} von Valhalla geprüft und verworfen)` : 'Valhalla hat für diese Strecke keine Alternative geliefert') : '';
   if(!altRoute || navAktiv){ $('sumAlt').style.display = 'none'; return; }
   const dz = Math.round((altRoute.zeit - route.zeit) / 60);
   const dzText = dz === 0 ? 'gleich schnell' : (dz > 0 ? '+' : '−') + Math.abs(dz) + ' min';
