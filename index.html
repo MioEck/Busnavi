@@ -235,6 +235,17 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   <div class="erkl">Nur beim Lkw-Profil: Straßen mit Lkw-Verbot (z. B. Zeichen 253) werden erlaubt, da es für Busse nicht gilt. Höhe, Breite, Gewicht bleiben geprüft.</div>
   <div class="feld">Achslast (t, optional)<input id="eAchslast" type="number" step="0.1" inputmode="decimal" placeholder="Standard"></div>
   <div class="feld">Achsanzahl (optional)<input id="eAchsen" type="number" step="1" inputmode="numeric" placeholder="Standard"></div>
+  <h2 style="margin-top:16px">Routenwahl feinstellen</h2>
+  <div class="erkl" style="margin:0 0 8px">Valhalla wählt die Route mit den geringsten „Kosten“: Fahrzeit plus Aufschläge. Nach „Speichern“ wird die Route neu berechnet – so kannst du an einer bekannten Strecke testen.</div>
+  <div class="feld">Genau berechnen<input id="eGenau" type="checkbox"></div>
+  <div class="erkl">Valhalla bleibt sonst auf langen Strecken möglichst auf großen Straßen und prüft Nebenwege nur nahe Start und Ziel. An = alle Straßen gleich prüfen (langsamer; der Server kann es bei sehr langen Strecken ablehnen).</div>
+  <div class="feld">Aufschlag pro Abbiegen (s)<input id="eAbbiegen" type="number" step="1" min="0" inputmode="numeric"></div>
+  <div class="erkl">Standard 5. Höher = weniger Abbiegen und Straßenwechsel.</div>
+  <div class="feld">Autobahn bevorzugen <span id="eAutobahnW"></span><input id="eAutobahn" type="range" min="0" max="1" step="0.1" style="width:130px"></div>
+  <div class="erkl">Standard 0,5. 0 = meiden, 1 = bevorzugen.</div>
+  <div class="feld">Strecke statt Zeit <span id="eStreckeW"></span><input id="eStrecke" type="range" min="0" max="1" step="0.1" style="width:130px"></div>
+  <div class="erkl">Standard 0 = nur Fahrzeit zählt. 0,5 = Zeit und Kilometer gleich. Höher = kürzere Wege bevorzugen.</div>
+  <h2 style="margin-top:16px">Anzeige</h2>
   <div class="feld">Alle Alternativen zeigen<input id="eAlleAlt" type="checkbox"></div>
   <div class="erkl">An: alle Alternativen von Valhalla (bis zu 2), ohne Filter. Aus: nur eine, die höchstens 20 % / 15 min länger ist und wirklich anders verläuft.</div>
   <div class="feld">Vergleichsroute zeigen<input id="eVergleich" type="checkbox"></div>
@@ -255,7 +266,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 'use strict';
 /* ---------- Einstellungen ---------- */
 const STANDARD = {profil:'bus', laenge:13, breite:2.55, hoehe:3.75, gewicht:12, speed:98, hgv:true,
-  achslast:'', achsen:'', vergleich:true, alleAlt:true, ton:true, nordenOben:false, nacht:'auto', t100:true, server:'https://valhalla1.openstreetmap.de'};
+  achslast:'', achsen:'', vergleich:true, alleAlt:true, genau:false, abbiegen:5, autobahn:0.5, strecke:0, ton:true, nordenOben:false, nacht:'auto', t100:true, server:'https://valhalla1.openstreetmap.de'};
 function laden(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
 function speichern(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 let E = Object.assign({}, STANDARD, laden('busnavi_einst', {}));
@@ -530,6 +541,11 @@ function abschnittBei(e){
 function costing(profil){
   const o = {length:+E.laenge, width:+E.breite, height:+E.hoehe, weight:+E.gewicht};
   if(+E.speed) o.top_speed = +E.speed;
+  // Feinabstimmung der Routenwahl – nur mitschicken, wenn vom Valhalla-Standard abweichend
+  if(E.genau) o.disable_hierarchy_pruning = true;
+  if(+E.abbiegen !== 5) o.maneuver_penalty = +E.abbiegen;
+  if(+E.autobahn !== 0.5) o.use_highways = +E.autobahn;
+  if(+E.strecke !== 0) o.use_distance = +E.strecke;
   if(profil === 'truck'){
     if(E.hgv) o.hgv_no_access_penalty = 30;   // < 43200 erlaubt Straßen mit Lkw-Verbot (mit kleiner Strafzeit)
     if(E.achslast !== '' && +E.achslast) o.axle_load = +E.achslast;
@@ -1227,10 +1243,12 @@ $('favDatei').onchange = async e => {
 
 /* ---------- Einstellungsdialog ---------- */
 const eFelder = {profil:'eProfil', laenge:'eLaenge', breite:'eBreite', hoehe:'eHoehe', gewicht:'eGewicht', speed:'eSpeed',
-  hgv:'eHgv', achslast:'eAchslast', achsen:'eAchsen', vergleich:'eVergleich', alleAlt:'eAlleAlt', ton:'eTon', nacht:'eNacht', t100:'eT100', server:'eServer'};
+  hgv:'eHgv', achslast:'eAchslast', achsen:'eAchsen', vergleich:'eVergleich', alleAlt:'eAlleAlt', genau:'eGenau', abbiegen:'eAbbiegen', autobahn:'eAutobahn', strecke:'eStrecke', ton:'eTon', nacht:'eNacht', t100:'eT100', server:'eServer'};
 function fuelleDialog(w){ for(const [k, id] of Object.entries(eFelder)){ const el = $(id); if(el.type === 'checkbox') el.checked = !!w[k]; else el.value = w[k]; } }
-$('btnEinst').onclick = () => { fuelleDialog(E); $('dlgEinst').showModal(); };
-$('btnEinstReset').onclick = () => fuelleDialog(STANDARD);
+const zeigeRegler = () => { $('eAutobahnW').textContent = String($('eAutobahn').value).replace('.', ','); $('eStreckeW').textContent = String($('eStrecke').value).replace('.', ','); };
+$('eAutobahn').oninput = zeigeRegler; $('eStrecke').oninput = zeigeRegler;
+$('btnEinst').onclick = () => { fuelleDialog(E); zeigeRegler(); $('dlgEinst').showModal(); };
+$('btnEinstReset').onclick = () => { fuelleDialog(STANDARD); zeigeRegler(); };
 $('btnEinstOk').onclick = () => {
   for(const [k, id] of Object.entries(eFelder)){ const el = $(id); E[k] = el.type === 'checkbox' ? el.checked : el.value; }
   if(!E.server.trim()) E.server = STANDARD.server;
