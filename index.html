@@ -663,8 +663,9 @@ function wiederFolgen(){
   folgen = true;
 }
 for(const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) map.on(ev, e => { if(e.originalEvent) manuell(); });
-$('map').addEventListener('touchstart', () => { if(navAktiv && !folgen) manuell(); }, {passive:true});
-$('map').addEventListener('wheel', () => { if(navAktiv) manuell(); }, {passive:true});
+// Wichtig: schon beim ersten Fingerkontakt anhalten. Sonst bricht die Kamera-Animation (jumpTo) jede Geste sofort ab.
+for(const ev of ['touchstart', 'pointerdown', 'wheel', 'touchend', 'pointerup'])
+  $('map').addEventListener(ev, () => { if(navAktiv) manuell(); }, {passive:true, capture:true});
 $('btnTon').onclick = () => { E.ton = !E.ton; speichern('busnavi_einst', E); $('btnTon').textContent = E.ton ? '🔊' : '🔇'; if(!E.ton) speechSynthesis.cancel(); };
 map.on('dragstart', popupZu);
 
