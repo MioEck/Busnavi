@@ -16,6 +16,7 @@ html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Ro
 #map{position:fixed;inset:0;z-index:0}
 #map.nav .maplibregl-ctrl-bottom-right{display:none}
 .pin{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;cursor:grab}
+#btnZentrieren.aus{background:#ffd000;color:#1b1f24;font-weight:700}
 .stelle{width:22px;height:22px;border-radius:50%;border:3px solid #b54708;background:#fff}
 .panel{position:fixed;left:8px;right:8px;z-index:1000;background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.18)}
 #planer{top:calc(8px + env(safe-area-inset-top));padding:10px}
@@ -586,8 +587,8 @@ let angesagt = {}, abseitsZaehler = 0, letzteNeuberechnung = 0, letztePos = null
 
 $('btnStartNav').onclick = startNav;
 $('btnStopNav').onclick = stopNav;
-$('btnZentrieren').onclick = () => { folgen = true; if(letztePos) kamera(letztePos, letzteRichtung, true); };
-$('btnNorden').onclick = () => { E.nordenOben = !E.nordenOben; speichern('busnavi_einst', E); nordKnopf(); if(letztePos) kamera(letztePos, letzteRichtung, true); };
+$('btnZentrieren').onclick = () => wiederFolgen();
+$('btnNorden').onclick = () => { E.nordenOben = !E.nordenOben; speichern('busnavi_einst', E); nordKnopf(); };
 const nordKnopf = () => { $('btnNorden').textContent = E.nordenOben ? 'N' : '⬆'; $('btnNorden').title = E.nordenOben ? 'Norden oben' : 'Fahrtrichtung oben'; };
 
 /* Karte in Fahrtrichtung: die Vektorkarte dreht sich, Beschriftungen bleiben lesbar */
@@ -596,32 +597,97 @@ function drehModus(an){
   $('map').classList.toggle('nav', an);
   if(!an) map.easeTo({bearing:0, padding:{top:0, bottom:0, left:0, right:0}, duration:0});
 }
-function kamera(p, richtung, sofort){
-  const z = map.getZoom() < 15 ? 17 : map.getZoom();
-  const h = innerHeight;   // Fahrzeug ins untere Drittel: oben mehr Rand
-  map.easeTo({center:[p[1], p[0]], zoom:z, bearing:E.nordenOben ? 0 : richtung,
-    padding:{top:Math.round(h * 0.45), bottom:Math.round(h * 0.05), left:0, right:0},
-    duration:sofort ? 0 : 900, easing:t => t});
+const navPadding = () => ({top:Math.round(innerHeight * 0.45), bottom:Math.round(innerHeight * 0.05), left:0, right:0}); // Fahrzeug ins untere Drittel
+addEventListener('resize', () => { if(navAktiv && folgen) map.jumpTo({padding:navPadding()}); });
+
+/* ---------- Flüssige Kamera: Animation mit 60 Bildern/s zwischen den GPS-Punkten ---------- */
+const A = {raf:0, start:false, lat:0, lon:0, entlang:0, richtung:0, zoom:17, letzt:0, uebergangBis:0, fix:null, routeNeu:false, naechstB:Infinity};
+// Punkt und Richtung bei einer Strecke entlang der Route (m)
+function punktBei(e){
+  const k = route.kum, f = route.form; e = Math.max(0, Math.min(e, k[k.length - 1]));
+  let lo = 0, hi = k.length - 1;
+  while(hi - lo > 1){ const mi = (lo + hi) >> 1; if(k[mi] <= e) lo = mi; else hi = mi; }
+  const seg = k[hi] - k[lo], t = seg ? (e - k[lo]) / seg : 0;
+  return [f[lo][0] + (f[hi][0] - f[lo][0]) * t, f[lo][1] + (f[hi][1] - f[lo][1]) * t];
 }
+// Zoom nach Tempo; vor einer Abbiegung wieder näher heran
+function zielZoom(kmh, bisAbbiegung){
+  let z = kmh < 25 ? 17 : kmh < 45 ? 16.4 : kmh < 70 ? 15.7 : kmh < 90 ? 15.1 : 14.6;
+  const nah = Math.max(250, kmh / 3.6 * 12);          // ca. 12 Sekunden vor der Abbiegung
+  if(bisAbbiegung < nah) z = Math.max(z, kmh < 50 ? 17.3 : 16.6);
+  return z;
+}
+function bild(jetzt){
+  A.raf = requestAnimationFrame(bild);
+  const F = A.fix; if(!F || !route) return;
+  const dt = Math.min(0.1, (jetzt - (A.letzt || jetzt)) / 1000); A.letzt = jetzt;
+  const glatt = rate => Math.min(1, dt * rate);
+  let pos, zielRichtung;
+  if(F.aufRoute){
+    // auf der Route: mit aktuellem Tempo entlang der Linie weiterrollen (max. 2 s Vorhersage)
+    const gesamt = route.kum[route.kum.length - 1];
+    const ziel = Math.min(gesamt, F.entlang + F.v * Math.min(2, (jetzt - F.t) / 1000));
+    if(Math.abs(ziel - A.entlang) > 150 || !A.start) A.entlang = ziel; else A.entlang += (ziel - A.entlang) * glatt(4);
+    pos = punktBei(A.entlang);
+    const vor = punktBei(A.entlang + Math.max(15, F.v * 1.5));
+    zielRichtung = dist(pos, vor) > 2 ? peilung(pos, vor) : A.richtung;
+  } else {
+    pos = A.start ? [A.lat + (F.lat - A.lat) * glatt(3), A.lon + (F.lon - A.lon) * glatt(3)] : [F.lat, F.lon];
+    zielRichtung = F.richtung;
+  }
+  A.lat = pos[0]; A.lon = pos[1];
+  if(!A.start){ A.richtung = zielRichtung; A.start = true; }
+  else A.richtung = (A.richtung + norm180(zielRichtung - A.richtung) * glatt(3) + 360) % 360;
+  const bis = F.aufRoute ? A.naechstB - A.entlang : Infinity;
+  A.zoom += (zielZoom(F.v * 3.6, bis) - A.zoom) * glatt(0.8);
+
+  posMarker.setLngLat([A.lon, A.lat]).setRotation(A.richtung);
+  if(folgen && jetzt > A.uebergangBis)
+    map.jumpTo({center:[A.lon, A.lat], zoom:A.zoom, bearing:E.nordenOben ? 0 : A.richtung});
+}
+
+/* Karte angefasst: Verfolgung pausieren, nach 10 s ohne Berührung automatisch zurück */
+let rueckTimer = 0;
+function manuell(){
+  if(!navAktiv) return;
+  folgen = false; $('btnZentrieren').classList.add('aus');
+  clearTimeout(rueckTimer); rueckTimer = setTimeout(wiederFolgen, 10000);
+}
+function wiederFolgen(){
+  clearTimeout(rueckTimer); $('btnZentrieren').classList.remove('aus');
+  if(!navAktiv) return;
+  A.zoom = Math.min(Math.max(map.getZoom(), 13), 18);
+  const z = A.fix ? zielZoom(A.fix.v * 3.6, A.fix.aufRoute ? A.naechstB - A.entlang : Infinity) : 17;
+  A.zoom = z; A.uebergangBis = performance.now() + 900;
+  map.easeTo({center:[A.lon, A.lat], zoom:z, bearing:E.nordenOben ? 0 : A.richtung, padding:navPadding(), duration:850});
+  folgen = true;
+}
+for(const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) map.on(ev, e => { if(e.originalEvent) manuell(); });
+$('map').addEventListener('touchstart', () => { if(navAktiv && !folgen) manuell(); }, {passive:true});
+$('map').addEventListener('wheel', () => { if(navAktiv) manuell(); }, {passive:true});
 $('btnTon').onclick = () => { E.ton = !E.ton; speichern('busnavi_einst', E); $('btnTon').textContent = E.ton ? '🔊' : '🔇'; if(!E.ton) speechSynthesis.cancel(); };
-map.on('dragstart', () => { if(navAktiv) folgen = false; });
 map.on('dragstart', popupZu);
 
 async function startNav(){
   if(!route) return;
   if(!navigator.geolocation) return status('Kein GPS verfügbar');
   navAktiv = true; folgen = true; angesagt = {}; abseitsZaehler = 0; zeigeIdx = -1;
-  drehModus(true); nordKnopf(); map.jumpTo({zoom:17});
+  drehModus(true); nordKnopf(); map.jumpTo({zoom:17, padding:navPadding()});
+  Object.assign(A, {start:false, fix:null, letzt:0, zoom:17, uebergangBis:0, routeNeu:false, naechstB:Infinity});
+  $('btnZentrieren').classList.remove('aus');
+  if(!posMarker) posMarker = new maplibregl.Marker({element:elMarker('<svg class="pos-icon" viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="#fff" opacity=".95"/><path d="M17 4 L27 28 L17 22 L7 28 Z" fill="#8e24d6"/></svg>'),
+    rotationAlignment:'map'}).setLngLat(map.getCenter()).addTo(map);
+  cancelAnimationFrame(A.raf); A.raf = requestAnimationFrame(bild);
   if(stelleMarker){ stelleMarker.remove(); stelleMarker = null; } popupZu();
   $('planer').style.display = 'none'; $('planerKlein').style.display = 'none'; $('ergebnis').style.display = 'none'; $('nav').style.display = 'block';
   $('btnTon').textContent = E.ton ? '🔊' : '🔇';
   sprich('Navigation gestartet.');
   try{ if('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); }catch(e){}
   watchId = navigator.geolocation.watchPosition(gpsUpdate, () => status('GPS-Signal fehlt', 4000),
-    {enableHighAccuracy:true, maximumAge:1000, timeout:20000});
+    {enableHighAccuracy:true, maximumAge:0, timeout:20000});
 }
 function stopNav(){
-  navAktiv = false;
+  navAktiv = false; cancelAnimationFrame(A.raf); clearTimeout(rueckTimer); $('btnZentrieren').classList.remove('aus');
   if(watchId !== null) navigator.geolocation.clearWatch(watchId); watchId = null;
   try{ wakeLock && wakeLock.release(); }catch(e){} wakeLock = null;
   speechSynthesis.cancel();
@@ -677,7 +743,12 @@ function aufRoute(p){
 }
 
 function gpsUpdate(pos){
-  const c = pos.coords, p = [c.latitude, c.longitude]; letztePos = p;
+  const c = pos.coords, p = [c.latitude, c.longitude];
+  // Tempo: vom GPS, sonst aus den letzten beiden Punkten geschätzt
+  let v = (c.speed !== null && !isNaN(c.speed)) ? c.speed : null;
+  if(v === null && letztePos && A.fix){ const s = (performance.now() - A.fix.t) / 1000; v = s > 0.3 ? dist(letztePos, p) / s : 0; }
+  v = Math.min(Math.max(v || 0, 0), 45);
+  letztePos = p;
   const gpsRichtung = (c.heading !== null && !isNaN(c.heading) && c.speed > 2) ? c.heading : null;
   const r0 = aufRoute(p);
   // Fahrtrichtung: GPS-Kurs bei Fahrt, sonst Richtung der Route an dieser Stelle
@@ -685,11 +756,10 @@ function gpsUpdate(pos){
   if(heading === null && r0.d < 30) heading = peilung(route.form[r0.i], route.form[Math.min(r0.i + 1, route.form.length - 1)]);
   if(heading === null) heading = letzteRichtung;
   letzteRichtung = heading;
-  // Positionsmarker
-  if(!posMarker) posMarker = new maplibregl.Marker({element:elMarker('<svg class="pos-icon" viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="#fff" opacity=".95"/><path d="M17 4 L27 28 L17 22 L7 28 Z" fill="#8e24d6"/></svg>'),
-    rotationAlignment:'map'}).setLngLat([p[1], p[0]]).addTo(map);
-  posMarker.setLngLat([p[1], p[0]]).setRotation(heading);
-  if(folgen) kamera(p, heading);
+  // Daten für die flüssige Animation
+  const aufR = r0.d < Math.max(25, Math.min(c.accuracy || 0, 40));
+  if(A.routeNeu){ A.entlang = r0.entlang; A.routeNeu = false; }
+  A.fix = {t:performance.now(), lat:p[0], lon:p[1], v:v < 0.8 ? 0 : v, aufRoute:aufR, entlang:r0.entlang, richtung:heading};
 
   // Zwischenziel erreicht?
   if(punkte.via && !viaErreicht && dist(p, [punkte.via.lat, punkte.via.lon]) < 80){ viaErreicht = true; sprich('Zwischenziel erreicht.'); }
@@ -701,8 +771,9 @@ function gpsUpdate(pos){
 
   // aktuelles / nächstes Manöver
   const idx = route.man.findIndex(m => m.b > r.i);
-  if(idx === -1){ $('navDist').textContent = ''; $('navText').textContent = 'Ziel erreicht'; zeigeSpuren(null); return; }
+  if(idx === -1){ $('navDist').textContent = ''; $('navText').textContent = 'Ziel erreicht'; zeigeSpuren(null); A.naechstB = Infinity; return; }
   const n = route.man[idx];
+  A.naechstB = n.type === 1 ? Infinity : route.kum[n.b];
   const bis = Math.max(0, route.kum[n.b] - r.entlang);
   $('navDist').textContent = fmtKm(bis / 1000);
   $('navText').textContent = n.instruction;
@@ -731,7 +802,7 @@ async function neuBerechnen(p, heading){
   if(heading !== null){ start.heading = Math.round(heading); start.heading_tolerance = 45; }
   try{
     const trip = await valhalla(anfrage(orteListe(start), E.profil));
-    route = baueRoute(trip); angesagt = {}; zeigeIdx = -1; zeichneRoute(); zeigeErgebnis(); $('ergebnis').style.display = 'none';
+    route = baueRoute(trip); angesagt = {}; zeigeIdx = -1; A.routeNeu = true; if(A.fix) A.fix.aufRoute = false; zeichneRoute(); zeigeErgebnis(); $('ergebnis').style.display = 'none';
     status('Route neu berechnet', 1500); sprich('Route wurde neu berechnet.');
   }catch(e){ status('Neuberechnung fehlgeschlagen: ' + e.message, 5000); }
 }
