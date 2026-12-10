@@ -71,6 +71,9 @@ button:disabled{opacity:.5}
 .rund.knopfNav{color:var(--fg)}
 body.nacht .rund{color:var(--neon)}
 #btnLicht2 svg{width:20px;height:20px;display:block}
+#sumAlt{display:none;margin-top:8px;align-items:center;gap:10px;background:var(--knopf);border-radius:12px;padding:8px 10px;cursor:pointer}
+#sumAlt .strich{width:22px;height:6px;border-radius:3px;background:#5aa0d8;flex:none}
+#sumAlt .t{flex:1;font-size:14px}
 #navStrasse{align-self:center;max-width:100%;box-sizing:border-box;background:var(--panel);border-radius:14px;padding:8px 14px;font-weight:700;font-size:16px;box-shadow:0 6px 18px rgba(16,60,40,.22);display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden}
 #navStrasse span.n{overflow:hidden;text-overflow:ellipsis}
 #navStrasse:empty{display:none}
@@ -141,6 +144,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
       <button class="haupt" id="btnStartNav">▶ Los</button>
     </div>
     <div id="sumVergleich" class="klein-t" style="margin-top:4px"></div>
+    <div id="sumAlt" role="button" tabindex="0"><span class="strich"></span><span class="t" id="sumAltText"></span><button class="klein" id="btnAlt">Nehmen</button></div>
     <div id="sumHinweis"></div>
     <div class="reihe" style="margin-top:8px">
       <button class="klein" id="btnListe">☰ Abbiegungen</button>
@@ -296,6 +300,14 @@ map.on('style.load', () => {
   const vor = map.getLayer('waterway_line_label') ? 'waterway_line_label' : undefined;
   map.addSource('vergleich', {type:'geojson', data:linie(vergleichKoord)});
   map.addSource('route', {type:'geojson', data:linie(routenKoord)});
+  map.addSource('alt', {type:'geojson', data:linie(altKoord)});
+  map.addLayer({id:'alt-rand', type:'line', source:'alt', layout:{'line-join':'round', 'line-cap':'round'},
+    paint:{'line-color':'#ffffff', 'line-width':['interpolate', ['linear'], ['zoom'], 8, 5, 16, 12]}}, vor);
+  map.addLayer({id:'alt', type:'line', source:'alt', layout:{'line-join':'round', 'line-cap':'round'},
+    paint:{'line-color':'#5aa0d8', 'line-width':['interpolate', ['linear'], ['zoom'], 8, 3, 16, 8], 'line-opacity':.9}}, vor);
+  map.on('click', 'alt', e => { if(e.originalEvent) e.originalEvent._altGeklickt = true; nimmAlternative(); });
+  map.on('mouseenter', 'alt', () => map.getCanvas().style.cursor = 'pointer');
+  map.on('mouseleave', 'alt', () => map.getCanvas().style.cursor = '');
   map.addLayer({id:'vergleich', type:'line', source:'vergleich', layout:{'line-join':'round', 'line-cap':'round'},
     paint:{'line-color':'#5b6470', 'line-width':5, 'line-opacity':.85, 'line-dasharray':[1.5, 1.5]}}, vor);
   map.addLayer({id:'route-glow', type:'line', source:'route', layout:{'line-join':'round', 'line-cap':'round'},
@@ -371,8 +383,9 @@ function pruefeNacht(erzwingen){
 }
 setInterval(() => pruefeNacht(false), 60000);
 setTimeout(lichtKnopf, 0);
+let altKoord = null;
 function setzeLinie(id, koord){
-  if(id === 'route') routenKoord = koord; else vergleichKoord = koord;
+  if(id === 'route') routenKoord = koord; else if(id === 'alt') altKoord = koord; else vergleichKoord = koord;
   const q = map.getSource && map.getSource(id); if(q) q.setData(linie(koord));
 }
 let aktPopup = null;
@@ -411,7 +424,7 @@ const koordText = (lat, lon) => lat.toFixed(5) + ', ' + lon.toFixed(5);
 
 /* Klick auf Karte: Punkt setzen */
 map.on('click', e => {
-  if(navAktiv) return;
+  if(navAktiv || (e.originalEvent && e.originalEvent._altGeklickt)) return;
   const {lat, lng} = e.lngLat;
   const div = document.createElement('div');
   [['start','Als Start'],['via','Als Zwischenziel'],['ziel','Als Ziel']].forEach(([art, t]) => {
@@ -478,9 +491,11 @@ function anServer(body, endpunkt){
   kette = job.catch(() => {});
   return job;
 }
+let letzteAlternativen = [];
 async function valhalla(body){
   const d = await anServer(body, 'route');
   if(!d.trip) throw new Error('Keine Route erhalten');
+  letzteAlternativen = (d.alternates || []).map(a => a.trip).filter(Boolean);
   return d.trip;
 }
 function kodiere(pts){
@@ -577,9 +592,13 @@ async function berechne(){
   viaErreicht = false;
   $('btnRoute').disabled = true; status('Route wird berechnet …', 0);
   try{
-    const trip = await valhalla(anfrage(orteListe(), E.profil));
+    // Alternativen nur ohne Zwischenziel (Valhalla liefert sie nur für Start -> Ziel)
+    const anf = anfrage(orteListe(), E.profil); if(!punkte.via) anf.alternates = 2;
+    const trip = await valhalla(anf);
     route = baueRoute(trip);
     zeichneRoute();
+    altRoute = sinnvolleAlternative(route, letzteAlternativen);
+    setzeLinie('alt', altRoute ? altRoute.form : null);
     zeigeErgebnis();
     ladeStreckenInfo(route);
     status('Route berechnet', 1500);
@@ -595,8 +614,57 @@ async function berechne(){
   }catch(e){ status('Fehler: ' + e.message, 6000); }
   $('btnRoute').disabled = false;
 }
+/* ---------- Alternativroute: nur zeigen, wenn sie wirklich Sinn macht ---------- */
+let altRoute = null;
+function abstandZuRoute(p, r){
+  const f = r.form, cosLat = Math.cos(p[0] * Math.PI / 180); let best = Infinity;
+  for(let i = 0; i < f.length - 1; i++){
+    const ax = f[i][1] * cosLat, ay = f[i][0], bx = f[i+1][1] * cosLat, by = f[i+1][0], px = p[1] * cosLat, py = p[0];
+    const dx = bx - ax, dy = by - ay, l2 = dx*dx + dy*dy;
+    let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0; t = Math.max(0, Math.min(1, t));
+    const d = dist(p, [ay + t * dy, (ax + t * dx) / cosLat]); if(d < best) best = d;
+  }
+  return best;
+}
+function sinnvolleAlternative(haupt, trips){
+  let beste = null;
+  for(const t of trips){
+    const r = baueRoute(t);
+    if(r.zeit > haupt.zeit * 1.2 || r.zeit - haupt.zeit > 15 * 60) continue;   // höchstens 20 % und 15 min länger
+    if(r.km > haupt.km * 1.25) continue;                                       // kein großer Umweg
+    // Wie viel der Strecke verläuft wirklich anders? (Proben alle 100 m, >40 m neben der Hauptroute)
+    const ges = r.kum[r.kum.length - 1]; let anders = 0, n = 0;
+    for(let e = 50; e < ges; e += 100){ n++; if(abstandZuRoute(punktBeiRoute(r, e), haupt) > 40) anders++; }
+    const andersM = anders * 100;
+    if(!n || andersM < 1000 || anders / n < 0.15) continue;                     // fast gleich: weglassen
+    if(!beste || r.zeit < beste.zeit) beste = r;
+  }
+  return beste;
+}
+function punktBeiRoute(r, e){
+  const k = r.kum, f = r.form; let lo = 0, hi = k.length - 1;
+  while(hi - lo > 1){ const mi = (lo + hi) >> 1; if(k[mi] <= e) lo = mi; else hi = mi; }
+  const seg = k[hi] - k[lo], t = seg ? (e - k[lo]) / seg : 0;
+  return [f[lo][0] + (f[hi][0] - f[lo][0]) * t, f[lo][1] + (f[hi][1] - f[lo][1]) * t];
+}
+function zeigeAlt(){
+  if(!altRoute || navAktiv){ $('sumAlt').style.display = 'none'; return; }
+  const dz = Math.round((altRoute.zeit - route.zeit) / 60);
+  const dzText = dz === 0 ? 'gleich schnell' : (dz > 0 ? '+' : '−') + Math.abs(dz) + ' min';
+  $('sumAltText').textContent = `Alternative: ${fmtZeit(altRoute.zeit)} (${dzText}) · ${fmtKm(altRoute.km)}`;
+  $('sumAlt').style.display = 'flex';
+}
+function nimmAlternative(){
+  if(!altRoute || navAktiv) return;
+  [route, altRoute] = [altRoute, route];
+  setzeLinie('route', route.form); setzeLinie('alt', altRoute.form);
+  zeigeErgebnis(); ladeStreckenInfo(route);
+  status('Alternative gewählt', 1500);
+}
+$('sumAlt').addEventListener('click', nimmAlternative);
 function zeichneRoute(){
   setzeLinie('vergleich', null);
+  if(navAktiv){ altRoute = null; setzeLinie('alt', null); }
   $('sumVergleich').textContent = '';
   setzeLinie('route', route.form);
   if(!navAktiv){ kompakt(); requestAnimationFrame(uebersicht); }
@@ -608,7 +676,7 @@ function uebersicht(){
   if(stelleMarker){ stelleMarker.remove(); stelleMarker = null; }
   map.jumpTo({padding:{top:0, bottom:0, left:0, right:0}});
   const b = new maplibregl.LngLatBounds();
-  for(const p of routenKoord.concat(vergleichKoord || [])) b.extend([p[1], p[0]]);
+  for(const p of routenKoord.concat(vergleichKoord || [], altKoord || [])) b.extend([p[1], p[0]]);
   const oben = ($('planerKlein').offsetHeight || $('planer').offsetHeight || 0) + 20;
   const unten = ($('ergebnis').offsetHeight || 0) + 20;
   map.fitBounds(b, {padding:{top:oben, bottom:unten, left:30, right:30}, bearing:0, duration:600});
@@ -648,6 +716,7 @@ function zeigeErgebnis(){
   if(s.has_highway === false && route.km > 80) h.push('Keine Autobahn auf der Route.');
   $('sumHinweis').innerHTML = h.map(x => `<div class="hinweis">${x}</div>`).join('');
   $('ergebnis').classList.remove('offen');
+  zeigeAlt();
   $('manoever').innerHTML = route.man.map((m, i) => `<div class="man" data-i="${i}"><div class="pf">${symbol(m)}</div><div>${m.instruction}</div><div class="d">${m.length ? fmtKm(m.length) : ''}</div></div>`).join('');
   $('ergebnis').style.display = 'flex';
 }
@@ -894,7 +963,7 @@ async function startNav(){
   navAktiv = true; folgen = true; angesagt = {}; abseitsZaehler = 0; zeigeIdx = -1;
   $('nav').style.display = 'block';
   drehModus(true); nordKnopf(); lichtKnopf(); map.jumpTo({zoom:17.6, pitch:E.nordenOben ? 0 : 45, padding:navPadding()});
-  merkeZiel();
+  merkeZiel(); setzeLinie('alt', null); altRoute = null;
   Object.assign(A, {padding:null, start:false, fix:null, letzt:0, zoom:17.6, neigung:45, uebergangBis:0, routeNeu:false, naechstB:Infinity});
   $('btnZentrieren').classList.remove('aus');
   if(!posMarker) posMarker = new maplibregl.Marker({element:elMarker('<svg class="pos-icon" viewBox="0 0 34 34" style="width:44px;height:44px;overflow:visible"><circle cx="17" cy="17" r="17" fill="#6dff8f" opacity=".3"/><circle cx="17" cy="17" r="12.5" fill="#123d2a" stroke="#fff" stroke-width="2.5"/><path d="M17 8 L23.5 24 L17 20 L10.5 24 Z" fill="#7dff5a" style="filter:drop-shadow(0 0 3px #7dff5a)"/></svg>'),
@@ -921,7 +990,7 @@ function stopNav(){
 function routeLeeren(){
   for(const m of [posMarker, stelleMarker]) if(m) m.remove();
   posMarker = stelleMarker = null;
-  setzeLinie('route', null); setzeLinie('vergleich', null);
+  setzeLinie('route', null); setzeLinie('vergleich', null); setzeLinie('alt', null); altRoute = null;
   ['start','via','ziel'].forEach(entfernePunkt); $('zeileVia').style.display = 'none';
   route = null; viaErreicht = false;
   $('ergebnis').style.display = 'none'; $('ergebnis').classList.remove('offen'); $('manoever').innerHTML = '';
