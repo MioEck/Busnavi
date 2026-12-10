@@ -70,6 +70,7 @@ button:disabled{opacity:.5}
 #navKnoepfe{display:flex;gap:8px}
 .rund.knopfNav{color:var(--fg)}
 body.nacht .rund{color:var(--neon)}
+#btnLicht2 svg{width:20px;height:20px;display:block}
 #navStrasse{align-self:center;max-width:100%;box-sizing:border-box;background:var(--panel);border-radius:14px;padding:8px 14px;font-weight:700;font-size:16px;box-shadow:0 6px 18px rgba(16,60,40,.22);display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden}
 #navStrasse span.n{overflow:hidden;text-overflow:ellipsis}
 #navStrasse:empty{display:none}
@@ -89,6 +90,7 @@ body.nacht .rund{color:var(--neon)}
 #navTrenner{width:1px;align-self:stretch;background:var(--linie)}
 #navRest{font-size:18px;font-weight:700}
 #btnStopNav{height:46px;border-radius:16px;background:#b42318;color:#fff;font-weight:800;padding:0 16px}
+body:has(#nav[style*="block"]) #status{bottom:50%}
 #status{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(70px + env(safe-area-inset-bottom));z-index:1100;background:#1b1f24;color:#fff;padding:8px 14px;border-radius:20px;font-size:14px;display:none;max-width:90vw;text-align:center}
 dialog{background:var(--panel);color:var(--fg);border:0;border-radius:14px;padding:0;width:min(440px,94vw);max-height:90vh}
 dialog::backdrop{background:rgba(0,0,0,.35)}
@@ -125,6 +127,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   <div class="reihe">
     <button class="klein" id="btnVia">+ Zwischenziel</button>
     <button class="klein" id="btnFav" style="flex:none;padding:8px 14px">★</button>
+    <button class="klein" id="btnLicht2" style="flex:none;padding:6px 10px" aria-label="Hell, dunkel oder automatisch"></button>
     <button class="klein" id="btnEinst">⚙ Bus</button>
     <button class="haupt" id="btnRoute">Route berechnen</button>
   </div>
@@ -172,6 +175,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
       <div id="limit" hidden aria-label="Erlaubte Geschwindigkeit"><span id="limitZahl"></span><small id="limitBus"></small></div>
     </div>
     <div id="navKnoepfe">
+      <button class="rund" id="btnLicht" aria-label="Hell, dunkel oder automatisch"></button>
       <button class="rund" id="btnTon" aria-label="Ton"></button>
       <button class="rund" id="btnNorden" aria-label="Fahrtrichtung oder Norden oben"></button>
       <button class="rund" id="btnZentrieren" aria-label="Zurück zur Fahrt"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg></button>
@@ -346,6 +350,16 @@ function setzeKartenNacht(nacht){
     if(v !== null && v !== undefined){ try{ map.setPaintProperty(l.id, e, v); }catch(x){} }
   }
 }
+const ICON_AUTO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 A9 9 0 0 0 12 21 Z" fill="currentColor"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const ICON_SONNE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2 V4.5 M12 19.5 V22 M2 12 H4.5 M19.5 12 H22 M4.9 4.9 L6.7 6.7 M17.3 17.3 L19.1 19.1 M4.9 19.1 L6.7 17.3 M17.3 6.7 L19.1 4.9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const ICON_MOND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5 A8.5 8.5 0 1 1 9.5 4 A6.8 6.8 0 0 0 20 14.5 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+function lichtKnopf(){ const i = E.nacht === 'an' ? ICON_MOND : E.nacht === 'aus' ? ICON_SONNE : ICON_AUTO; for(const id of ['btnLicht', 'btnLicht2']){ const b = $(id); if(b) b.innerHTML = i; } }
+// Umschalten: Automatisch -> Hell -> Dunkel -> Automatisch
+function lichtWechsel(){
+  E.nacht = E.nacht === 'auto' ? 'aus' : E.nacht === 'aus' ? 'an' : 'auto';
+  speichern('busnavi_einst', E); lichtKnopf(); pruefeNacht(true);
+  status(E.nacht === 'auto' ? 'Hell/Dunkel automatisch' : E.nacht === 'aus' ? 'Immer hell' : 'Immer dunkel', 1500);
+}
 function pruefeNacht(erzwingen){
   let nacht = E.nacht === 'an';
   if(E.nacht === 'auto'){ const c = letztePos ? {lat:letztePos[0], lng:letztePos[1]} : map.getCenter(); nacht = sonnenhoehe(new Date(), c.lat, c.lng) < -3; }
@@ -356,6 +370,7 @@ function pruefeNacht(erzwingen){
   try{ if(map.getStyle()) setzeKartenNacht(nacht); }catch(e){}
 }
 setInterval(() => pruefeNacht(false), 60000);
+setTimeout(lichtKnopf, 0);
 function setzeLinie(id, koord){
   if(id === 'route') routenKoord = koord; else vergleichKoord = koord;
   const q = map.getSource && map.getSource(id); if(q) q.setData(linie(koord));
@@ -786,7 +801,13 @@ function drehModus(an){
   $('map').classList.toggle('nav', an);
   if(!an) map.easeTo({bearing:0, pitch:0, padding:{top:0, bottom:0, left:0, right:0}, duration:0});
 }
-const navPadding = () => ({top:Math.round(innerHeight * 0.5), bottom:Math.round(innerHeight * 0.04), left:0, right:0}); // Fahrzeug ins untere Drittel
+// Fahrzeug knapp oberhalb der unteren Bedienelemente, damit nichts den Pfeil verdeckt
+function navPadding(){
+  const h = innerHeight, unten = ($('navUnten').offsetHeight || 200) + 16;
+  const pfeilY = h - unten - 70;                       // Pfeil 70 px über der unteren Leiste
+  const oben = Math.max(0, 2 * pfeilY - h + unten);
+  return {top:Math.round(oben), bottom:Math.round(unten), left:0, right:0};
+}
 addEventListener('resize', () => { if(navAktiv && folgen) map.jumpTo({padding:navPadding()}); });
 
 /* ---------- Flüssige Kamera: Animation mit 60 Bildern/s zwischen den GPS-Punkten ---------- */
@@ -839,7 +860,7 @@ function bild(jetzt){
 
   posMarker.setLngLat([A.lon, A.lat]).setRotation(A.richtung);
   if(folgen && jetzt > A.uebergangBis)
-    map.jumpTo({center:[A.lon, A.lat], zoom:A.zoom, pitch:E.nordenOben ? 0 : A.neigung, bearing:E.nordenOben ? 0 : A.richtung});
+    map.jumpTo({center:[A.lon, A.lat], zoom:A.zoom, pitch:E.nordenOben ? 0 : A.neigung, bearing:E.nordenOben ? 0 : A.richtung, padding:A.padding || navPadding()});
 }
 
 /* Karte angefasst: Verfolgung pausieren, nach 10 s ohne Berührung automatisch zurück */
@@ -862,6 +883,8 @@ for(const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) map.on(
 // Wichtig: schon beim ersten Fingerkontakt anhalten. Sonst bricht die Kamera-Animation (jumpTo) jede Geste sofort ab.
 for(const ev of ['touchstart', 'pointerdown', 'wheel', 'touchend', 'pointerup'])
   $('map').addEventListener(ev, () => { if(navAktiv) manuell(); }, {passive:true, capture:true});
+$('btnLicht').onclick = lichtWechsel;
+$('btnLicht2').onclick = lichtWechsel;
 $('btnTon').onclick = () => { E.ton = !E.ton; speichern('busnavi_einst', E); tonKnopf(); if(!E.ton) speechSynthesis.cancel(); };
 map.on('dragstart', popupZu);
 
@@ -869,9 +892,10 @@ async function startNav(){
   if(!route) return;
   if(!navigator.geolocation) return status('Kein GPS verfügbar');
   navAktiv = true; folgen = true; angesagt = {}; abseitsZaehler = 0; zeigeIdx = -1;
-  drehModus(true); nordKnopf(); map.jumpTo({zoom:17.6, pitch:E.nordenOben ? 0 : 45, padding:navPadding()});
+  $('nav').style.display = 'block';
+  drehModus(true); nordKnopf(); lichtKnopf(); map.jumpTo({zoom:17.6, pitch:E.nordenOben ? 0 : 45, padding:navPadding()});
   merkeZiel();
-  Object.assign(A, {start:false, fix:null, letzt:0, zoom:17.6, neigung:45, uebergangBis:0, routeNeu:false, naechstB:Infinity});
+  Object.assign(A, {padding:null, start:false, fix:null, letzt:0, zoom:17.6, neigung:45, uebergangBis:0, routeNeu:false, naechstB:Infinity});
   $('btnZentrieren').classList.remove('aus');
   if(!posMarker) posMarker = new maplibregl.Marker({element:elMarker('<svg class="pos-icon" viewBox="0 0 34 34" style="width:44px;height:44px;overflow:visible"><circle cx="17" cy="17" r="17" fill="#6dff8f" opacity=".3"/><circle cx="17" cy="17" r="12.5" fill="#123d2a" stroke="#fff" stroke-width="2.5"/><path d="M17 8 L23.5 24 L17 20 L10.5 24 Z" fill="#7dff5a" style="filter:drop-shadow(0 0 3px #7dff5a)"/></svg>'),
     rotationAlignment:'map'}).setLngLat(map.getCenter()).addTo(map);
@@ -944,7 +968,9 @@ function gpsUpdate(pos){
   const c = pos.coords, p = [c.latitude, c.longitude];
   // Tempo: vom GPS, sonst aus den letzten beiden Punkten geschätzt
   let v = (c.speed !== null && !isNaN(c.speed)) ? c.speed : null;
-  if(v === null && letztePos && A.fix){ const s = (performance.now() - A.fix.t) / 1000; v = s > 0.3 ? dist(letztePos, p) / s : 0; }
+  const genau = (c.accuracy || 999) <= 30;
+  if(v === null && genau && letztePos && A.fix){ const s = (performance.now() - A.fix.t) / 1000; v = s > 0.3 ? dist(letztePos, p) / s : 0; }
+  const tempoBekannt = v !== null;
   v = Math.min(Math.max(v || 0, 0), 45);
   letztePos = p;
   const gpsRichtung = (c.heading !== null && !isNaN(c.heading) && c.speed > 2) ? c.heading : null;
@@ -958,7 +984,8 @@ function gpsUpdate(pos){
   const aufR = r0.d < Math.max(25, Math.min(c.accuracy || 0, 40));
   if(A.routeNeu){ A.entlang = r0.entlang; A.routeNeu = false; }
   A.fix = {t:performance.now(), lat:p[0], lon:p[1], v:v < 0.8 ? 0 : v, aufRoute:aufR, entlang:r0.entlang, richtung:heading};
-  zeigeTempo(v * 3.6, aufR ? abschnittBei(r0.entlang) : null);
+  A.padding = navPadding();   // Höhe der unteren Elemente kann sich ändern (Straßenname ein/aus)
+  zeigeTempo(tempoBekannt ? v * 3.6 : NaN, aufR ? abschnittBei(r0.entlang) : null);
 
   // Zwischenziel erreicht?
   if(punkte.via && !viaErreicht && dist(p, [punkte.via.lat, punkte.via.lon]) < 80){ viaErreicht = true; sprich('Zwischenziel erreicht.'); }
@@ -1124,7 +1151,7 @@ $('btnEinstReset').onclick = () => fuelleDialog(STANDARD);
 $('btnEinstOk').onclick = () => {
   for(const [k, id] of Object.entries(eFelder)){ const el = $(id); E[k] = el.type === 'checkbox' ? el.checked : el.value; }
   if(!E.server.trim()) E.server = STANDARD.server;
-  speichern('busnavi_einst', E); $('dlgEinst').close(); pruefeNacht(true);
+  speichern('busnavi_einst', E); $('dlgEinst').close(); pruefeNacht(true); lichtKnopf();
   if(route) berechne();
 };
 
