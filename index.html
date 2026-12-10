@@ -556,14 +556,36 @@ function stopNav(){
   speechSynthesis.cancel();
   $('nav').style.display = 'none';
   drehModus(false);
-  if(route){ $('ergebnis').style.display = 'flex'; kompakt(); requestAnimationFrame(uebersicht); } else $('planer').style.display = 'block';
+  routeLeeren();
+}
+/* Nach dem Beenden: Route, Punkte und Listen entfernen -> freie Karte */
+function routeLeeren(){
+  for(const l of [routenLinie, vergleichLinie, posMarker, stelleMarker]) if(l) map.removeLayer(l);
+  routenLinie = vergleichLinie = posMarker = stelleMarker = null;
+  ['start','via','ziel'].forEach(entfernePunkt); $('zeileVia').style.display = 'none';
+  route = null; viaErreicht = false;
+  $('ergebnis').style.display = 'none'; $('ergebnis').classList.remove('offen'); $('manoever').innerHTML = '';
+  $('planerKlein').style.display = 'none'; $('planer').style.display = 'block'; $('treffer').innerHTML = '';
+  map.closePopup();
+  if(letztePos) map.setView(letztePos, 14, {animate:false});
 }
 document.addEventListener('visibilitychange', async () => {
   if(navAktiv && document.visibilityState === 'visible' && 'wakeLock' in navigator){ try{ wakeLock = await navigator.wakeLock.request('screen'); }catch(e){} }
 });
 
+/* Landes- und Kreisstraßen (L 26, K 12) nicht ansagen – stehen auf keinem Schild. B- und A-Nummern bleiben. */
+function ohneLK(t){
+  const REF = '\\b[LK]\\s?\\d+[a-z]?\\b';
+  t = t.replace(new RegExp('\\s*/\\s*' + REF, 'g'), '')          // "Hauptstraße/L 26" -> "Hauptstraße"
+       .replace(new RegExp(REF + '\\s*/\\s*', 'g'), '')          // "L 26/Hauptstraße" -> "Hauptstraße"
+       .replace(new RegExp(REF, 'g'), '');                          // alleinstehend
+  // übrig gebliebene Verhältniswörter ohne Straßenname entfernen ("auf  abbiegen" -> "abbiegen")
+  t = t.replace(/\b(auf die|auf der|auf|in Richtung|Richtung|über|nach)\s+(?=(abbiegen|fahren|weiterfahren|bleiben|einfädeln|halten|in Richtung|Richtung|nach|[.,;:]|$))/gi, '');
+  return t.replace(/\s{2,}/g, ' ').replace(/\s+([.,;:])/g, '$1').trim();
+}
 function sprich(t){
   if(!E.ton || !t || !('speechSynthesis' in window)) return;
+  t = ohneLK(t);
   const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; speechSynthesis.speak(u);
 }
 
