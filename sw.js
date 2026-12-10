@@ -1,5 +1,5 @@
 // Bus-Navi Service Worker: speichert nur die App selbst. Karten und Routing brauchen Internet.
-const CACHE = 'busnavi-v1';
+const CACHE = 'busnavi-v2';
 const DATEIEN = [
   './', './index.html', './manifest.json', './icon-192.png', './icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',

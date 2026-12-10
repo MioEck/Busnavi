@@ -33,8 +33,13 @@ button:disabled{opacity:.5}
 #ergebnis .kopf{padding:10px 12px;border-bottom:1px solid var(--linie)}
 .gross{font-size:22px;font-weight:700}
 .klein-t{font-size:13px;color:var(--grau)}
-#manoever{overflow:auto;padding:0 12px}
-.man{padding:8px 0;border-bottom:1px solid var(--linie);font-size:14px;display:flex;gap:10px}
+#manoever{overflow:auto;padding:0 12px;display:none}
+#ergebnis.offen #manoever{display:block}
+#ergebnis.offen #btnListe{background:var(--blau);color:#fff}
+.man{padding:8px 0;border-bottom:1px solid var(--linie);font-size:14px;display:flex;gap:10px;cursor:pointer}
+.man:active,.man:hover{background:#f4f7fb}
+#planerKlein{top:calc(8px + env(safe-area-inset-top));padding:8px 10px;display:none;align-items:center;gap:8px}
+#pkText{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .man .d{color:var(--grau);white-space:nowrap;margin-left:auto}
 .hinweis{background:#fff6ed;color:var(--warn);border-radius:8px;padding:6px 8px;font-size:13px;margin-top:6px}
 #nav{display:none}
@@ -82,8 +87,18 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
     </div>
     <div id="sumVergleich" class="klein-t" style="margin-top:4px"></div>
     <div id="sumHinweis"></div>
+    <div class="reihe" style="margin-top:8px">
+      <button class="klein" id="btnListe">☰ Abbiegungen</button>
+      <button class="klein" id="btnUebersicht">⤢ Gesamtübersicht</button>
+    </div>
   </div>
   <div id="manoever"></div>
+</div>
+
+<!-- kompakter Planer, solange eine Route angezeigt wird -->
+<div id="planerKlein" class="panel">
+  <div id="pkText"></div>
+  <button class="klein" id="btnAendern">✎ Ändern</button>
 </div>
 
 <!-- Navigation -->
