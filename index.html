@@ -124,11 +124,11 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 <!-- Routenplaner -->
 <div id="planer" class="panel">
   <div class="zeile"><span class="lbl l-s">S</span><input id="inStart" placeholder="Start (Ort, Adresse oder 54.47, 9.84)" enterkeyhint="search"><button class="klein" id="btnGps" title="Mein Standort">📍</button></div>
-  <div class="zeile" id="zeileVia" style="display:none"><span class="lbl l-v">V</span><input id="inVia" placeholder="Zwischenziel" enterkeyhint="search"><button class="klein" id="btnViaWeg" title="Zwischenziel entfernen">✕</button></div>
+  <div class="zeile" id="zeileVia" style="display:none"><span class="lbl l-v">V</span><input id="inVia" placeholder="Über (z. B. Horner Kreisel)" enterkeyhint="search"><button class="klein" id="btnViaWeg" title="Zwischenziel entfernen">✕</button></div>
   <div class="zeile"><span class="lbl l-z">Z</span><input id="inZiel" placeholder="Ziel" enterkeyhint="search"><button class="klein" id="btnTausch" title="Start und Ziel tauschen">⇅</button></div>
   <div id="treffer"></div>
   <div class="reihe">
-    <button class="klein" id="btnVia">+ Zwischenziel</button>
+    <button class="klein" id="btnVia">+ Über</button>
     <button class="klein" id="btnFav" style="flex:none;padding:8px 14px">★</button>
     <button class="klein" id="btnLicht2" style="flex:none;padding:6px 10px" aria-label="Hell, dunkel oder automatisch"></button>
     <button class="klein" id="btnEinst">⚙ Bus</button>
@@ -428,7 +428,7 @@ map.on('click', e => {
   if(navAktiv || (e.originalEvent && e.originalEvent._altGeklickt)) return;
   const {lat, lng} = e.lngLat;
   const div = document.createElement('div');
-  [['start','Als Start'],['via','Als Zwischenziel'],['ziel','Als Ziel']].forEach(([art, t]) => {
+  [['start','Als Start'],['via','Route über hier'],['ziel','Als Ziel']].forEach(([art, t]) => {
     const b = document.createElement('button'); b.textContent = t;
     b.onclick = () => { setzePunkt(art, lat, lng, koordText(lat, lng)); popupZu(); };
     div.appendChild(b);
@@ -580,7 +580,8 @@ function dist(a, b){ const R = 6371000, r = Math.PI / 180;
 function orteListe(vonPos){
   const l = [];
   if(vonPos) l.push(vonPos); else if(punkte.start) l.push({lat:punkte.start.lat, lon:punkte.start.lon, type:'break'});
-  if(punkte.via && !viaErreicht) l.push({lat:punkte.via.lat, lon:punkte.via.lon, type:'break'});
+  // 'through': nur durchfahren, kein Halt, keine Ziel-Ansage – zum Festlegen des Weges (z. B. Horner Kreisel)
+  if(punkte.via && !viaErreicht) l.push({lat:punkte.via.lat, lon:punkte.via.lon, type:'through'});
   if(punkte.ziel) l.push({lat:punkte.ziel.lat, lon:punkte.ziel.lon, type:'break'});
   return l;
 }
@@ -630,15 +631,17 @@ function abstandZuRoute(p, r){
 }
 function sinnvolleAlternative(haupt, trips){
   let beste = null;
+  altGruende = [];
   for(const t of trips){
     const r = baueRoute(t);
-    if(r.zeit > haupt.zeit * 1.2 || r.zeit - haupt.zeit > 15 * 60) continue;   // höchstens 20 % und 15 min länger
-    if(r.km > haupt.km * 1.25) continue;                                       // kein großer Umweg
+    const dz = Math.round((r.zeit - haupt.zeit) / 60);
+    if(r.zeit > haupt.zeit * 1.2 || r.zeit - haupt.zeit > 15 * 60){ altGruende.push(`+${dz} min`); continue; }   // höchstens 20 % und 15 min länger
+    if(r.km > haupt.km * 1.25){ altGruende.push(`+${Math.round(r.km - haupt.km)} km Umweg`); continue; }       // kein großer Umweg
     // Wie viel der Strecke verläuft wirklich anders? (Proben alle 100 m, >40 m neben der Hauptroute)
     const ges = r.kum[r.kum.length - 1]; let anders = 0, n = 0;
     for(let e = 50; e < ges; e += 100){ n++; if(abstandZuRoute(punktBeiRoute(r, e), haupt) > 40) anders++; }
     const andersM = anders * 100;
-    if(!n || andersM < 1000 || anders / n < 0.15) continue;                     // fast gleich: weglassen
+    if(!n || andersM < 1000 || anders / n < 0.15){ altGruende.push('fast gleiche Strecke'); continue; }   // fast gleich: weglassen
     if(!beste || r.zeit < beste.zeit) beste = r;
   }
   return beste;
@@ -649,11 +652,11 @@ function punktBeiRoute(r, e){
   const seg = k[hi] - k[lo], t = seg ? (e - k[lo]) / seg : 0;
   return [f[lo][0] + (f[hi][0] - f[lo][0]) * t, f[lo][1] + (f[hi][1] - f[lo][1]) * t];
 }
-let altGeliefert = 0;
+let altGeliefert = 0, altGruende = [];
 function zeigeAlt(){
   const info = $('sumAltInfo');
   if(info) info.textContent = (!altRoute && !navAktiv && route && !punkte.via)
-    ? (altGeliefert ? `Keine sinnvolle Alternative (${altGeliefert} von Valhalla geprüft und verworfen)` : 'Valhalla hat für diese Strecke keine Alternative geliefert') : '';
+    ? (altGeliefert ? `Keine sinnvolle Alternative – verworfen: ${altGruende.join(', ')}. Eigenen Weg? „+ Über“ nutzen.` : 'Valhalla hat für diese Strecke keine Alternative geliefert') : '';
   if(!altRoute || navAktiv){ $('sumAlt').style.display = 'none'; return; }
   const dz = Math.round((altRoute.zeit - route.zeit) / 60);
   const dzText = dz === 0 ? 'gleich schnell' : (dz > 0 ? '+' : '−') + Math.abs(dz) + ' min';
@@ -1063,7 +1066,7 @@ function gpsUpdate(pos){
   zeigeTempo(tempoBekannt ? v * 3.6 : NaN, aufR ? abschnittBei(r0.entlang) : null);
 
   // Zwischenziel erreicht?
-  if(punkte.via && !viaErreicht && dist(p, [punkte.via.lat, punkte.via.lon]) < 80){ viaErreicht = true; sprich('Zwischenziel erreicht.'); }
+  if(punkte.via && !viaErreicht && dist(p, [punkte.via.lat, punkte.via.lon]) < 80){ viaErreicht = true; }
 
   const r = r0;
   // Abseits der Route -> neu berechnen
