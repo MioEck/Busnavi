@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="96" fill="#1f5fae"/>
+  <!-- weißes R -->
+  <path d="M150 70 h125 c60 0 100 36 100 92 c0 44 -26 76 -66 87 l78 135 h-66 l-72 -128 h-41 v128 h-58 z
+           M208 120 v86 h62 c30 0 47 -17 47 -43 c0 -26 -17 -43 -47 -43 z" fill="#fff" fill-rule="evenodd"/>
+  <!-- Navigationspfeil im Bauch des R -->
+  <path d="M262 134 l24 54 l-24 -11 l-24 11 z" fill="#fff"/>
+  <text x="256" y="432" text-anchor="middle" font-family="Inter, 'Open Sans', Arial, sans-serif" font-weight="800" font-size="42" fill="#fff" letter-spacing="3">DER RIESEBYER</text>
+  <text x="256" y="480" text-anchor="middle" font-family="Inter, 'Open Sans', Arial, sans-serif" font-weight="600" font-size="38" fill="#cfe0f5">Bus-Navi</text>
+</svg>
