@@ -244,7 +244,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   <div class="feld">Autobahn bevorzugen <span id="eAutobahnW"></span><input id="eAutobahn" type="range" min="0" max="1" step="0.1" style="width:130px"></div>
   <div class="erkl">Standard 0,5. 0 = meiden, 1 = bevorzugen.</div>
   <div class="feld">Strecke statt Zeit <span id="eStreckeW"></span><input id="eStrecke" type="range" min="0" max="1" step="0.1" style="width:130px"></div>
-  <div class="erkl">Standard 0 = nur Fahrzeit zählt. 0,5 = Zeit und Kilometer gleich. Höher = kürzere Wege bevorzugen.</div>
+  <div class="erkl">Standard 0,3 (bewährt: Wahlstedt → ZOB über Horner Kreisel). 0 = nur Fahrzeit zählt, 0,5 = Zeit und Kilometer gleich, höher = kürzere Wege bevorzugen.</div>
   <h2 style="margin-top:16px">Anzeige</h2>
   <div class="feld">Alle Alternativen zeigen<input id="eAlleAlt" type="checkbox"></div>
   <div class="erkl">An: alle Alternativen von Valhalla (bis zu 2), ohne Filter. Aus: nur eine, die höchstens 20 % / 15 min länger ist und wirklich anders verläuft.</div>
@@ -266,7 +266,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 'use strict';
 /* ---------- Einstellungen ---------- */
 const STANDARD = {profil:'bus', laenge:13, breite:2.55, hoehe:3.75, gewicht:12, speed:98, hgv:true,
-  achslast:'', achsen:'', vergleich:true, alleAlt:true, genau:false, abbiegen:5, autobahn:0.5, strecke:0, ton:true, nordenOben:false, nacht:'auto', t100:true, server:'https://valhalla1.openstreetmap.de'};
+  achslast:'', achsen:'', vergleich:true, alleAlt:true, genau:false, abbiegen:5, autobahn:0.5, strecke:0.3, ton:true, nordenOben:false, nacht:'auto', t100:true, server:'https://valhalla1.openstreetmap.de'};
 function laden(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
 function speichern(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 let E = Object.assign({}, STANDARD, laden('busnavi_einst', {}));
