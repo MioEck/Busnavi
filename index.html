@@ -14,6 +14,9 @@
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--fg);background:var(--bg)}
 #map{position:fixed;inset:0;z-index:0}
+#map.dreh{inset:auto;transition:transform .7s linear}
+#map.dreh .leaflet-control-container{display:none}
+#navAttr{position:fixed;right:6px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:1000;font-size:10px;background:rgba(255,255,255,.75);padding:1px 4px;border-radius:4px}
 .panel{position:fixed;left:8px;right:8px;z-index:1000;background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.18)}
 #planer{top:calc(8px + env(safe-area-inset-top));padding:10px}
 .zeile{display:flex;gap:6px;margin-bottom:6px;align-items:center}
@@ -47,6 +50,7 @@ button:disabled{opacity:.5}
 #navDist{font-size:30px;font-weight:800}
 #navKopf{display:flex;align-items:center;gap:12px}
 #navPfeil svg{width:64px;height:64px;display:block}
+#navPfeil{--nrfarbe:#1f5fae}
 #navSpuren{display:none;gap:4px;margin-top:8px;justify-content:center;background:rgba(0,0,0,.18);border-radius:10px;padding:6px}
 .spur{width:38px;height:44px;border-radius:6px;display:flex;align-items:center;justify-content:center;opacity:.35;border:2px solid transparent}
 .spur.aktiv{opacity:1;border-color:#fff;background:rgba(255,255,255,.12)}
@@ -116,9 +120,11 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
     <div id="navSpuren"></div>
     <div id="navDanach"></div>
   </div>
+  <div id="navAttr">© OpenStreetMap-Mitwirkende</div>
   <div id="navUnten" class="panel">
     <div class="w"><div class="gross" id="navRest">–</div><div class="klein-t" id="navAnkunft"></div></div>
     <button class="klein" id="btnTon">🔊</button>
+    <button class="klein" id="btnNorden" title="Fahrtrichtung / Norden oben">⬆</button>
     <button class="klein" id="btnZentrieren">◎</button>
     <button class="klein" id="btnStopNav" style="background:#fde8e7;color:#b42318">Beenden</button>
   </div>
@@ -158,7 +164,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 'use strict';
 /* ---------- Einstellungen ---------- */
 const STANDARD = {profil:'bus', laenge:13, breite:2.55, hoehe:3.75, gewicht:12, speed:98, hgv:true,
-  achslast:'', achsen:'', vergleich:true, ton:true, server:'https://valhalla1.openstreetmap.de'};
+  achslast:'', achsen:'', vergleich:true, ton:true, nordenOben:false, server:'https://valhalla1.openstreetmap.de'};
 function laden(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
 function speichern(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 let E = Object.assign({}, STANDARD, laden('busnavi_einst', {}));
@@ -267,7 +273,7 @@ function costing(profil){
 }
 function anfrage(orte, profil){
   // turn_lanes: Spurinformationen anfordern (nur sichtbar, wenn Server und OSM-Daten sie liefern)
-  return Object.assign({locations:orte, language:'de-DE', units:'kilometers', turn_lanes:true}, costing(profil));
+  return Object.assign({locations:orte, language:'de-DE', units:'kilometers', turn_lanes:true, roundabout_exits:true}, costing(profil));
 }
 
 /* Polyline mit Präzision 6 */
@@ -397,7 +403,7 @@ function zeigeErgebnis(){
   if(s.has_highway === false && route.km > 80) h.push('Keine Autobahn auf der Route.');
   $('sumHinweis').innerHTML = h.map(x => `<div class="hinweis">${x}</div>`).join('');
   $('ergebnis').classList.remove('offen');
-  $('manoever').innerHTML = route.man.map((m, i) => `<div class="man" data-i="${i}"><div class="pf">${pfeil(m.type)}</div><div>${m.instruction}</div><div class="d">${m.length ? fmtKm(m.length) : ''}</div></div>`).join('');
+  $('manoever').innerHTML = route.man.map((m, i) => `<div class="man" data-i="${i}"><div class="pf">${symbol(m)}</div><div>${m.instruction}</div><div class="d">${m.length ? fmtKm(m.length) : ''}</div></div>`).join('');
   $('ergebnis').style.display = 'flex';
 }
 
@@ -423,6 +429,52 @@ function pfeil(typ){
   if(typ === 1) return svg48('<circle cx="24" cy="30" r="8" fill="currentColor"/><path d="M24 22 V8 M16 15 L24 6 L32 15" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>');
   if(typ === 28 || typ === 29) return svg48('<path d="M6 30 H42 L36 40 H12 Z" fill="currentColor"/><path d="M16 30 V18 H32 V30" fill="none" stroke="currentColor" stroke-width="3"/>');
   return svg48(pfeilPfad(W[typ] ?? 0));
+}
+/* Kreisverkehr: Ausfahrtwinkel aus der Routengeometrie, Nummer von Valhalla (roundabout_exit_count) */
+function peilung(a, b){ const r = Math.PI / 180, y = Math.sin((b[1]-a[1])*r) * Math.cos(b[0]*r),
+  x = Math.cos(a[0]*r) * Math.sin(b[0]*r) - Math.sin(a[0]*r) * Math.cos(b[0]*r) * Math.cos((b[1]-a[1])*r);
+  return (Math.atan2(y, x) / r + 360) % 360; }
+const norm180 = w => { w = ((w % 360) + 540) % 360 - 180; return w === -180 ? 180 : w; };
+function punktAbstand(i, schritt, meter){   // Index, der mind. "meter" vor/hinter i liegt
+  const f = route.form; let j = i;
+  while(j + schritt >= 0 && j + schritt < f.length && Math.abs(route.kum[j] - route.kum[i]) < meter) j += schritt;
+  return j;
+}
+function kreisWinkel(m){
+  if(m.kreisWinkel !== undefined) return m.kreisWinkel;
+  const i = route.man.indexOf(m); let aus = m.e;
+  for(let k = i + 1; k < route.man.length && k < i + 3; k++) if(route.man[k].type === 27){ aus = route.man[k].b; break; }
+  const f = route.form;
+  const vor = punktAbstand(m.b, -1, 20), nach = punktAbstand(aus, 1, 20);
+  if(vor === m.b || nach === aus) return m.kreisWinkel = null;
+  return m.kreisWinkel = norm180(peilung(f[aus], f[nach]) - peilung(f[vor], f[m.b]));
+}
+function kreisSvg(winkel, nr){
+  const cx = 24, cy = 21, r = 10, P = b => [cx + r * Math.sin(b * Math.PI / 180), cy - r * Math.cos(b * Math.PI / 180)];
+  let inhalt = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="currentColor" stroke-width="3" opacity=".35"/>`;
+  inhalt += `<path d="M24 46 V${cy + r}" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>`;
+  if(winkel !== null){
+    const w = winkel <= -175 ? 185 : winkel;           // Wenden: fast voller Kreis
+    const bogen = 180 - w, [ax, ay] = P(w);
+    inhalt += `<path d="M${cx} ${cy + r} A${r} ${r} 0 ${bogen > 180 ? 1 : 0} 0 ${ax.toFixed(1)} ${ay.toFixed(1)}" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>`;
+    const rad = w * Math.PI / 180, ex = cx + (r + 11) * Math.sin(rad), ey = cy - (r + 11) * Math.cos(rad);
+    inhalt += `<path d="M${ax.toFixed(1)} ${ay.toFixed(1)} L${ex.toFixed(1)} ${ey.toFixed(1)}" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>`;
+    const sp = (a, l) => [ex + l * Math.sin(rad + a), ey - l * Math.cos(rad + a)];
+    const [s1x, s1y] = sp(Math.PI * 0.8, 8), [s2x, s2y] = sp(-Math.PI * 0.8, 8), tx = ex + 3 * Math.sin(rad), ty = ey - 3 * Math.cos(rad);
+    inhalt += `<path d="M${tx.toFixed(1)} ${ty.toFixed(1)} L${s1x.toFixed(1)} ${s1y.toFixed(1)} L${s2x.toFixed(1)} ${s2y.toFixed(1)} Z" fill="currentColor"/>`;
+  }
+  if(nr) inhalt += `<circle cx="38" cy="39" r="9" fill="currentColor"/><text x="38" y="43.5" text-anchor="middle" font-size="13" font-weight="800" font-family="system-ui,sans-serif" fill="#fff" style="fill:var(--nrfarbe,#fff)">${nr}</text>`;
+  return `<svg viewBox="-4 -6 56 56" style="color:inherit">${inhalt}</svg>`;
+}
+function symbol(m){
+  if(m.type === 26) return kreisSvg(kreisWinkel(m), m.roundabout_exit_count || ausfahrtAusText(m.instruction));
+  return pfeil(m.type);
+}
+function ausfahrtAusText(t){
+  const z = (t || '').match(/(\d+)\.\s*Ausfahrt/); if(z) return +z[1];
+  const w = ['ersten','zweiten','dritten','vierten','fünften','sechsten','siebten','achten'];
+  const k = w.findIndex(x => new RegExp(x + '\\s+Ausfahrt', 'i').test(t || ''));
+  return k >= 0 ? k + 1 : null;
 }
 /* Spurpfeile: Bitmaske laut Valhalla (2 geradeaus, 4 scharf links, 8 links, 16 halb links, 32 halb rechts, 64 rechts, 128 scharf rechts, 256 wenden, 512/1024 einfädeln) */
 const SPUR_W = [[2,0],[4,-135],[8,-90],[16,-45],[32,45],[64,90],[128,135],[512,-30],[1024,30]];
@@ -450,7 +502,37 @@ let angesagt = {}, abseitsZaehler = 0, letzteNeuberechnung = 0, letztePos = null
 
 $('btnStartNav').onclick = startNav;
 $('btnStopNav').onclick = stopNav;
-$('btnZentrieren').onclick = () => { folgen = true; if(letztePos) map.setView(letztePos, 17); };
+$('btnZentrieren').onclick = () => { folgen = true; if(letztePos) kamera(letztePos, letzteRichtung, true); };
+$('btnNorden').onclick = () => { E.nordenOben = !E.nordenOben; speichern('busnavi_einst', E); nordKnopf(); if(letztePos) kamera(letztePos, letzteRichtung, true); };
+const nordKnopf = () => { $('btnNorden').textContent = E.nordenOben ? 'N' : '⬆'; $('btnNorden').title = E.nordenOben ? 'Norden oben' : 'Fahrtrichtung oben'; };
+
+/* Karte in Fahrtrichtung: Kartenfläche wird auf die Bildschirmdiagonale vergrößert und gedreht */
+let drehung = 0, letzteRichtung = 0;
+function drehModus(an){
+  const el = $('map');
+  if(an){
+    const w = innerWidth, h = innerHeight, d = Math.ceil(Math.hypot(w, h));
+    el.classList.add('dreh');
+    Object.assign(el.style, {width:d + 'px', height:d + 'px', left:(w - d) / 2 + 'px', top:(h - d) / 2 + 'px'});
+    map.dragging.disable();
+  } else {
+    el.classList.remove('dreh');
+    Object.assign(el.style, {width:'', height:'', left:'', top:'', transform:''});
+    drehung = 0; map.dragging.enable();
+  }
+  map.invalidateSize({pan:false});
+}
+addEventListener('resize', () => { if(navAktiv){ drehModus(true); if(letztePos) kamera(letztePos, letzteRichtung, true); } });
+function kamera(p, richtung, sofort){
+  const ziel = E.nordenOben ? 0 : richtung;
+  drehung += norm180(ziel - drehung);                 // kürzester Drehweg
+  $('map').style.transform = `rotate(${-drehung}deg)`;
+  // Fahrzeug ins untere Drittel: Bildschirmversatz nach unten, in Kartenrichtung gedreht
+  const z = map.getZoom() < 15 ? 17 : map.getZoom();
+  const dy = innerHeight * 0.2, rad = drehung * Math.PI / 180;
+  const pt = map.project(p, z).subtract(L.point(-dy * Math.sin(rad), dy * Math.cos(rad)));
+  map.setView(map.unproject(pt, z), z, sofort ? {animate:false} : {animate:true, pan:{duration:0.8}});
+}
 $('btnTon').onclick = () => { E.ton = !E.ton; speichern('busnavi_einst', E); $('btnTon').textContent = E.ton ? '🔊' : '🔇'; if(!E.ton) speechSynthesis.cancel(); };
 map.on('dragstart', () => { if(navAktiv) folgen = false; });
 
@@ -458,6 +540,7 @@ async function startNav(){
   if(!route) return;
   if(!navigator.geolocation) return status('Kein GPS verfügbar');
   navAktiv = true; folgen = true; angesagt = {}; abseitsZaehler = 0; zeigeIdx = -1;
+  drehModus(true); nordKnopf(); map.setZoom(17, {animate:false});
   if(stelleMarker){ map.removeLayer(stelleMarker); stelleMarker = null; } map.closePopup();
   $('planer').style.display = 'none'; $('planerKlein').style.display = 'none'; $('ergebnis').style.display = 'none'; $('nav').style.display = 'block';
   $('btnTon').textContent = E.ton ? '🔊' : '🔇';
@@ -472,6 +555,7 @@ function stopNav(){
   try{ wakeLock && wakeLock.release(); }catch(e){} wakeLock = null;
   speechSynthesis.cancel();
   $('nav').style.display = 'none';
+  drehModus(false);
   if(route){ $('ergebnis').style.display = 'flex'; kompakt(); requestAnimationFrame(uebersicht); } else $('planer').style.display = 'block';
 }
 document.addEventListener('visibilitychange', async () => {
@@ -500,22 +584,28 @@ function aufRoute(p){
 
 function gpsUpdate(pos){
   const c = pos.coords, p = [c.latitude, c.longitude]; letztePos = p;
-  const heading = (c.heading !== null && !isNaN(c.heading) && c.speed > 1) ? c.heading : null;
+  const gpsRichtung = (c.heading !== null && !isNaN(c.heading) && c.speed > 2) ? c.heading : null;
+  const r0 = aufRoute(p);
+  // Fahrtrichtung: GPS-Kurs bei Fahrt, sonst Richtung der Route an dieser Stelle
+  let heading = gpsRichtung;
+  if(heading === null && r0.d < 30) heading = peilung(route.form[r0.i], route.form[Math.min(r0.i + 1, route.form.length - 1)]);
+  if(heading === null) heading = letzteRichtung;
+  letzteRichtung = heading;
   // Positionsmarker
   const html = `<svg class="pos-icon" viewBox="0 0 34 34" style="transform:rotate(${heading ?? 0}deg)"><circle cx="17" cy="17" r="15" fill="#fff" opacity=".9"/>${heading !== null
     ? '<path d="M17 4 L27 28 L17 22 L7 28 Z" fill="#1f5fae"/>' : '<circle cx="17" cy="17" r="8" fill="#1f5fae"/>'}</svg>`;
   const icon = L.divIcon({className:'', html, iconSize:[34,34], iconAnchor:[17,17]});
   if(!posMarker) posMarker = L.marker(p, {icon, interactive:false, zIndexOffset:1000}).addTo(map);
   else { posMarker.setLatLng(p); posMarker.setIcon(icon); }
-  if(folgen) map.setView(p, Math.max(map.getZoom(), 16), {animate:true});
+  if(folgen) kamera(p, heading);
 
   // Zwischenziel erreicht?
   if(punkte.via && !viaErreicht && dist(p, [punkte.via.lat, punkte.via.lon]) < 80){ viaErreicht = true; sprich('Zwischenziel erreicht.'); }
 
-  const r = aufRoute(p);
+  const r = r0;
   // Abseits der Route -> neu berechnen
   if(r.d > Math.max(50, (c.accuracy || 0) * 1.5)) abseitsZaehler++; else abseitsZaehler = 0;
-  if(abseitsZaehler >= 3 && Date.now() - letzteNeuberechnung > 15000){ neuBerechnen(p, heading); return; }
+  if(abseitsZaehler >= 3 && Date.now() - letzteNeuberechnung > 15000){ neuBerechnen(p, gpsRichtung); return; }
 
   // aktuelles / nächstes Manöver
   const idx = route.man.findIndex(m => m.b > r.i);
@@ -524,7 +614,7 @@ function gpsUpdate(pos){
   const bis = Math.max(0, route.kum[n.b] - r.entlang);
   $('navDist').textContent = fmtKm(bis / 1000);
   $('navText').textContent = n.instruction;
-  if(zeigeIdx !== idx){ zeigeIdx = idx; $('navPfeil').innerHTML = pfeil(n.type); }
+  if(zeigeIdx !== idx){ zeigeIdx = idx; $('navPfeil').innerHTML = symbol(n); }
   zeigeSpuren(bis < 2000 ? n : null);
   const n2 = route.man[idx + 1];
   $('navDanach').textContent = n2 && (route.kum[n2.b] - route.kum[n.b]) < 300 ? 'Danach: ' + n2.instruction : '';
