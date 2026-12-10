@@ -45,6 +45,14 @@ button:disabled{opacity:.5}
 #nav{display:none}
 #navOben{top:calc(8px + env(safe-area-inset-top));padding:12px 14px;background:var(--blau);color:#fff}
 #navDist{font-size:30px;font-weight:800}
+#navKopf{display:flex;align-items:center;gap:12px}
+#navPfeil svg{width:64px;height:64px;display:block}
+#navSpuren{display:none;gap:4px;margin-top:8px;justify-content:center;background:rgba(0,0,0,.18);border-radius:10px;padding:6px}
+.spur{width:38px;height:44px;border-radius:6px;display:flex;align-items:center;justify-content:center;opacity:.35;border:2px solid transparent}
+.spur.aktiv{opacity:1;border-color:#fff;background:rgba(255,255,255,.12)}
+.spur svg{width:32px;height:32px}
+.man .pf{flex:none;width:28px;height:28px;color:var(--blau)}
+.man .pf svg{width:28px;height:28px}
 #navText{font-size:18px;margin-top:2px}
 #navDanach{font-size:13px;opacity:.85;margin-top:4px}
 #navUnten{bottom:calc(8px + env(safe-area-inset-bottom));padding:10px 12px;display:flex;align-items:center;gap:10px}
@@ -103,7 +111,11 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 
 <!-- Navigation -->
 <div id="nav">
-  <div id="navOben" class="panel"><div id="navDist">–</div><div id="navText">Warte auf GPS …</div><div id="navDanach"></div></div>
+  <div id="navOben" class="panel">
+    <div id="navKopf"><div id="navPfeil"></div><div style="flex:1;min-width:0"><div id="navDist">–</div><div id="navText">Warte auf GPS …</div></div></div>
+    <div id="navSpuren"></div>
+    <div id="navDanach"></div>
+  </div>
   <div id="navUnten" class="panel">
     <div class="w"><div class="gross" id="navRest">–</div><div class="klein-t" id="navAnkunft"></div></div>
     <button class="klein" id="btnTon">🔊</button>
@@ -254,7 +266,8 @@ function costing(profil){
   return {costing:profil, costing_options:{[profil]:o}};
 }
 function anfrage(orte, profil){
-  return Object.assign({locations:orte, language:'de-DE', units:'kilometers'}, costing(profil));
+  // turn_lanes: Spurinformationen anfordern (nur sichtbar, wenn Server und OSM-Daten sie liefern)
+  return Object.assign({locations:orte, language:'de-DE', units:'kilometers', turn_lanes:true}, costing(profil));
 }
 
 /* Polyline mit Präzision 6 */
@@ -271,6 +284,7 @@ function dekodiere(str){
 }
 const fmtKm = km => km < 1 ? Math.round(km * 1000 / 10) * 10 + ' m' : (km < 10 ? km.toFixed(1).replace('.', ',') : Math.round(km)) + ' km';
 const fmtZeit = s => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h ? `${h} h ${m} min` : `${m} min`; };
+const dez = v => String(v).replace('.', ',');
 const fmtUhr = d => d.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
 
 /* Route aus Trip aufbauen: Gesamtform + Manöver mit globalen Indizes */
@@ -324,6 +338,7 @@ async function berechne(){
         routenLinie.bringToFront();
         const name = anderes === 'bus' ? 'Busprofil' : (E.hgv ? 'Lkw ohne Lkw-Verbote' : 'Lkw-Profil');
         $('sumVergleich').textContent = `Vergleich (${name}, grau): ${fmtKm(r2.km)} · ${fmtZeit(r2.zeit)}`;
+        uebersicht();
       }catch(e){ $('sumVergleich').textContent = 'Vergleichsroute: ' + e.message; }
     }
   }catch(e){ status('Fehler: ' + e.message, 6000); }
@@ -334,21 +349,99 @@ function zeichneRoute(){
   if(vergleichLinie){ map.removeLayer(vergleichLinie); vergleichLinie = null; }
   $('sumVergleich').textContent = '';
   routenLinie = L.polyline(route.form, {color:'#1f5fae', weight:6, opacity:.9}).addTo(map);
-  if(!navAktiv) map.fitBounds(routenLinie.getBounds(), {paddingTopLeft:[20, 190], paddingBottomRight:[20, 260]});
+  if(!navAktiv){ kompakt(); requestAnimationFrame(uebersicht); }
 }
+/* Gesamtübersicht: ganze Route (inkl. Vergleich) zwischen die Panels einpassen */
+function uebersicht(){
+  if(!routenLinie) return;
+  map.closePopup();
+  if(stelleMarker){ map.removeLayer(stelleMarker); stelleMarker = null; }
+  const b = routenLinie.getBounds(); if(vergleichLinie) b.extend(vergleichLinie.getBounds());
+  const oben = ($('planerKlein').offsetHeight || $('planer').offsetHeight || 0) + 20;
+  const unten = ($('ergebnis').offsetHeight || 0) + 20;
+  map.fitBounds(b, {paddingTopLeft:[20, oben], paddingBottomRight:[20, unten]});
+}
+/* Planer einklappen, solange eine Route angezeigt wird */
+function kompakt(){
+  const n = a => punkte[a] ? punkte[a].name : '';
+  $('pkText').textContent = n('start') + (punkte.via ? ' → ' + n('via') : '') + ' → ' + n('ziel');
+  $('planer').style.display = 'none'; $('planerKlein').style.display = 'flex';
+}
+$('btnAendern').onclick = () => { $('planerKlein').style.display = 'none'; $('planer').style.display = 'block'; };
+$('btnUebersicht').onclick = () => { $('ergebnis').classList.remove('offen'); requestAnimationFrame(uebersicht); };
+$('btnListe').onclick = () => $('ergebnis').classList.toggle('offen');
+/* Tipp auf eine Abbiegung: dorthin zoomen */
+let stelleMarker = null;
+$('manoever').addEventListener('click', e => {
+  const el = e.target.closest('.man'); if(!el || !route) return;
+  const m = route.man[+el.dataset.i]; const p = route.form[m.b];
+  $('ergebnis').classList.remove('offen');
+  if(stelleMarker) map.removeLayer(stelleMarker);
+  stelleMarker = L.circleMarker(p, {radius:10, color:'#b54708', weight:3, fillColor:'#fff', fillOpacity:.9}).addTo(map);
+  requestAnimationFrame(() => {
+    const oben = ($('planerKlein').offsetHeight || 0), unten = ($('ergebnis').offsetHeight || 0);
+    map.setView(p, 17, {animate:true});
+    map.panBy([0, (unten - oben) / 2], {animate:false});   // Punkt in die freie Kartenmitte rücken
+    L.popup({offset:[0, -8], autoPan:false}).setLatLng(p).setContent(m.instruction).openOn(map);
+  });
+});
 function zeigeErgebnis(){
   const an = new Date(Date.now() + route.zeit * 1000);
   $('sumHaupt').textContent = `${fmtZeit(route.zeit)} · ${fmtKm(route.km)}`;
   const pName = E.profil === 'bus' ? 'Busprofil' : (E.hgv ? 'Lkw ohne Lkw-Verbote' : 'Lkw-Profil');
-  $('sumNeben').textContent = `Ankunft ca. ${fmtUhr(an)} · ${pName} · ${E.hoehe} m hoch, ${E.gewicht} t`;
+  $('sumNeben').textContent = `Ankunft ca. ${fmtUhr(an)} · ${pName} · ${dez(E.hoehe)} m hoch, ${dez(E.gewicht)} t`;
   const h = [];
   const s = route.trip.summary;
   if(s.has_toll) h.push('Route enthält mautpflichtige Abschnitte.');
   if(s.has_ferry) h.push('Route enthält eine Fähre.');
   if(s.has_highway === false && route.km > 80) h.push('Keine Autobahn auf der Route.');
   $('sumHinweis').innerHTML = h.map(x => `<div class="hinweis">${x}</div>`).join('');
-  $('manoever').innerHTML = route.man.map(m => `<div class="man"><div>${m.instruction}</div><div class="d">${m.length ? fmtKm(m.length) : ''}</div></div>`).join('');
+  $('ergebnis').classList.remove('offen');
+  $('manoever').innerHTML = route.man.map((m, i) => `<div class="man" data-i="${i}"><div class="pf">${pfeil(m.type)}</div><div>${m.instruction}</div><div class="d">${m.length ? fmtKm(m.length) : ''}</div></div>`).join('');
   $('ergebnis').style.display = 'flex';
+}
+
+/* ---------- Abbiegepfeile ---------- */
+// Pfeil mit Knick: Stiel nach oben, dann in Richtung winkel (Grad, 0 = geradeaus, + = rechts)
+function pfeilPfad(winkel){
+  const r = winkel * Math.PI / 180, kx = 24, ky = 24;
+  const ex = kx + 15 * Math.sin(r), ey = ky - 15 * Math.cos(r);
+  const sp = (a, l) => [ex + l * Math.sin(r + a), ey - l * Math.cos(r + a)];
+  const [s1x, s1y] = sp(Math.PI * 0.8, 10), [s2x, s2y] = sp(-Math.PI * 0.8, 10);
+  return `<path d="M24 44 L24 ${ky} L${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>` +
+         `<path d="M${(ex + 4 * Math.sin(r)).toFixed(1)} ${(ey - 4 * Math.cos(r)).toFixed(1)} L${s1x.toFixed(1)} ${s1y.toFixed(1)} L${s2x.toFixed(1)} ${s2y.toFixed(1)} Z" fill="currentColor"/>`;
+}
+const UTURN_L = '<path d="M30 44 V20 a8 8 0 0 0 -16 0 V30" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M6 28 L22 28 L14 40 Z" fill="currentColor"/>';
+const UTURN_R = '<path d="M18 44 V20 a8 8 0 0 1 16 0 V30" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M26 28 L42 28 L34 40 Z" fill="currentColor"/>';
+const svg48 = inhalt => `<svg viewBox="0 0 48 48" style="color:inherit">${inhalt}</svg>`;
+function pfeil(typ){
+  const W = {7:0, 8:0, 17:0, 22:0, 9:45, 18:45, 20:45, 23:30, 10:90, 2:90, 11:135, 16:-45, 19:-45, 21:-45, 24:-30, 15:-90, 3:-90, 14:-135, 25:0, 37:30, 38:-30};
+  if(typ === 12) return svg48(UTURN_R);
+  if(typ === 13) return svg48(UTURN_L);
+  if(typ === 26 || typ === 27) return svg48('<circle cx="24" cy="20" r="10" fill="none" stroke="currentColor" stroke-width="4"/><path d="M24 44 V30" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M31 9 L40 6 L37 15 Z" fill="currentColor"/>');
+  if(typ === 4 || typ === 5 || typ === 6) return svg48('<path d="M14 44 V6" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M16 7 H38 L32 14 L38 21 H16 Z" fill="currentColor"/>');
+  if(typ === 1) return svg48('<circle cx="24" cy="30" r="8" fill="currentColor"/><path d="M24 22 V8 M16 15 L24 6 L32 15" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>');
+  if(typ === 28 || typ === 29) return svg48('<path d="M6 30 H42 L36 40 H12 Z" fill="currentColor"/><path d="M16 30 V18 H32 V30" fill="none" stroke="currentColor" stroke-width="3"/>');
+  return svg48(pfeilPfad(W[typ] ?? 0));
+}
+/* Spurpfeile: Bitmaske laut Valhalla (2 geradeaus, 4 scharf links, 8 links, 16 halb links, 32 halb rechts, 64 rechts, 128 scharf rechts, 256 wenden, 512/1024 einfädeln) */
+const SPUR_W = [[2,0],[4,-135],[8,-90],[16,-45],[32,45],[64,90],[128,135],[512,-30],[1024,30]];
+function spurSvg(maske){
+  let inhalt = '';
+  for(const [bit, w] of SPUR_W) if(maske & bit) inhalt += pfeilPfad(w);
+  if(maske & 256) inhalt += UTURN_L;
+  if(!inhalt) inhalt = '<path d="M24 44 V10" stroke="currentColor" stroke-width="5" stroke-linecap="round" opacity=".5"/>';
+  return svg48(inhalt);
+}
+let zeigeIdx = -1;
+function zeigeSpuren(m){
+  const el = $('navSpuren');
+  if(!m || !Array.isArray(m.lanes) || m.lanes.length < 2){ el.style.display = 'none'; el.innerHTML = ''; return; }
+  el.innerHTML = m.lanes.map(l => {
+    const nutzbar = l.active || l.valid || 0;
+    return `<div class="spur${nutzbar ? ' aktiv' : ''}">${spurSvg(l.directions | 0)}</div>`;
+  }).join('');
+  el.style.display = 'flex';
 }
 
 /* ---------- Navigation ---------- */
@@ -364,8 +457,9 @@ map.on('dragstart', () => { if(navAktiv) folgen = false; });
 async function startNav(){
   if(!route) return;
   if(!navigator.geolocation) return status('Kein GPS verfügbar');
-  navAktiv = true; folgen = true; angesagt = {}; abseitsZaehler = 0;
-  $('planer').style.display = 'none'; $('ergebnis').style.display = 'none'; $('nav').style.display = 'block';
+  navAktiv = true; folgen = true; angesagt = {}; abseitsZaehler = 0; zeigeIdx = -1;
+  if(stelleMarker){ map.removeLayer(stelleMarker); stelleMarker = null; } map.closePopup();
+  $('planer').style.display = 'none'; $('planerKlein').style.display = 'none'; $('ergebnis').style.display = 'none'; $('nav').style.display = 'block';
   $('btnTon').textContent = E.ton ? '🔊' : '🔇';
   sprich('Navigation gestartet.');
   try{ if('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); }catch(e){}
@@ -377,7 +471,8 @@ function stopNav(){
   if(watchId !== null) navigator.geolocation.clearWatch(watchId); watchId = null;
   try{ wakeLock && wakeLock.release(); }catch(e){} wakeLock = null;
   speechSynthesis.cancel();
-  $('nav').style.display = 'none'; $('planer').style.display = 'block'; if(route) $('ergebnis').style.display = 'flex';
+  $('nav').style.display = 'none';
+  if(route){ $('ergebnis').style.display = 'flex'; kompakt(); requestAnimationFrame(uebersicht); } else $('planer').style.display = 'block';
 }
 document.addEventListener('visibilitychange', async () => {
   if(navAktiv && document.visibilityState === 'visible' && 'wakeLock' in navigator){ try{ wakeLock = await navigator.wakeLock.request('screen'); }catch(e){} }
@@ -424,11 +519,13 @@ function gpsUpdate(pos){
 
   // aktuelles / nächstes Manöver
   const idx = route.man.findIndex(m => m.b > r.i);
-  if(idx === -1){ $('navDist').textContent = ''; $('navText').textContent = 'Ziel erreicht'; return; }
+  if(idx === -1){ $('navDist').textContent = ''; $('navText').textContent = 'Ziel erreicht'; zeigeSpuren(null); return; }
   const n = route.man[idx];
   const bis = Math.max(0, route.kum[n.b] - r.entlang);
   $('navDist').textContent = fmtKm(bis / 1000);
   $('navText').textContent = n.instruction;
+  if(zeigeIdx !== idx){ zeigeIdx = idx; $('navPfeil').innerHTML = pfeil(n.type); }
+  zeigeSpuren(bis < 2000 ? n : null);
   const n2 = route.man[idx + 1];
   $('navDanach').textContent = n2 && (route.kum[n2.b] - route.kum[n.b]) < 300 ? 'Danach: ' + n2.instruction : '';
   if(n.type === 4 || n.type === 5 || n.type === 6){ if(bis < 40 && !angesagt[idx + 'z']){ angesagt[idx + 'z'] = 1; sprich(n.verbal_pre_transition_instruction || n.instruction); } }
@@ -452,7 +549,7 @@ async function neuBerechnen(p, heading){
   if(heading !== null){ start.heading = Math.round(heading); start.heading_tolerance = 45; }
   try{
     const trip = await valhalla(anfrage(orteListe(start), E.profil));
-    route = baueRoute(trip); angesagt = {}; zeichneRoute(); zeigeErgebnis(); $('ergebnis').style.display = 'none';
+    route = baueRoute(trip); angesagt = {}; zeigeIdx = -1; zeichneRoute(); zeigeErgebnis(); $('ergebnis').style.display = 'none';
     status('Route neu berechnet', 1500); sprich('Route wurde neu berechnet.');
   }catch(e){ status('Neuberechnung fehlgeschlagen: ' + e.message, 5000); }
 }
