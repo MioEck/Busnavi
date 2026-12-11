@@ -1248,7 +1248,8 @@ function zeigeVerkehrListe(){
     (VK.meldungen.length > 5 ? `<div class="vk"><span class="pk vk0"></span><span>… und ${VK.meldungen.length - 5} weitere</span></div>` : '');
 }
 // Lohnt sich eine Umfahrung? Sperrung oder mind. 5 min Verzögerung
-const lohntUmfahrung = m => m.art === 8 || m.s === 4 || (m.delay || 0) >= 300;
+// Unfall ohne Angabe zur Verzögerung zählt auch: Dauer unbekannt, lieber Ausweichroute anbieten
+const lohntUmfahrung = m => m.art === 8 || m.s === 4 || (m.delay || 0) >= 300 || (m.art === 1 && !(m.delay > 0) && m.s !== 1);
 const meldungsSchluessel = m => m.ll[0].map(x => x.toFixed(4)).join(',');
 // Gesperrte Flächen für Valhalla. Die ganze Meldung wird abgedeckt (ohne die ersten/letzten ~30 m,
 // damit Kreuzungen davor/dahinter frei bleiben). puffer = seitlicher Rand in Metern:
@@ -1299,7 +1300,7 @@ async function umfahrungBerechnen(meldungen, startOrt){
   if(!ok.length) throw new Error('keine Umfahrung gefunden');
   const wert = r => r.zeit + 20 * r.man.length;
   const r = ok.reduce((a, b) => wert(b) < wert(a) ? b : a);
-  r.label = liste.some(x => x.art === 8) ? 'Umfahrung der Sperrung' : 'Stauumfahrung';
+  r.label = liste.some(x => x.art === 8) ? 'Umfahrung der Sperrung' : liste.every(x => x.art === 1) ? 'Unfall-Umfahrung' : 'Stauumfahrung';
   return r;
 }
 async function verkehrPlanung(r){
