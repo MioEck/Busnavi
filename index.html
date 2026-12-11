@@ -1250,21 +1250,29 @@ function zeigeVerkehrListe(){
 // Lohnt sich eine Umfahrung? Sperrung oder mind. 5 min Verzögerung
 const lohntUmfahrung = m => m.art === 8 || m.s === 4 || (m.delay || 0) >= 300;
 const meldungsSchluessel = m => m.ll[0].map(x => x.toFixed(4)).join(',');
-// kleines Rechteck um die ersten ~300 m der Meldung -> Valhalla meidet diese Stelle
+// Schmales Rechteck im INNEREN der Meldung (nicht am Anfang): sonst wird oft die Kreuzung davor
+// mitgesperrt und damit auch die sinnvolle Umleitung, die genau dort abbiegt.
 function sperrPolygon(m){
-  const pts = [m.ll[0]]; let lauf = 0;
-  for(let i = 1; i < m.ll.length && lauf < 300; i++){ lauf += dist(m.ll[i-1], m.ll[i]); pts.push(m.ll[i]); }
-  const la = pts.map(p => p[0]), lo = pts.map(p => p[1]), pl = 0.00025, pn = 0.0004;
-  const a = [Math.min(...lo) - pn, Math.min(...la) - pl], b = [Math.max(...lo) + pn, Math.max(...la) + pl];
-  return [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]], [a[0], a[1]]];
+  const kum = [0]; for(let i = 1; i < m.ll.length; i++) kum.push(kum[i-1] + dist(m.ll[i-1], m.ll[i]));
+  const L = kum[kum.length - 1];
+  const punktBei = e => { let i = 1; while(i < kum.length - 1 && kum[i] < e) i++; const seg = kum[i] - kum[i-1] || 1, t = Math.min(1, Math.max(0, (e - kum[i-1]) / seg));
+    return [m.ll[i-1][0] + (m.ll[i][0] - m.ll[i-1][0]) * t, m.ll[i-1][1] + (m.ll[i][1] - m.ll[i-1][1]) * t]; };
+  let pts;
+  if(m.ll.length < 2 || L < 60) pts = [m.ll[0]];
+  else { const a = Math.min(80, L * 0.35), b = Math.min(L * 0.65, a + 150); pts = [punktBei(a), punktBei((a + b) / 2), punktBei(b)]; }
+  const la = pts.map(p => p[0]), lo = pts.map(p => p[1]), pl = 0.00014, pn = 0.00023;   // ca. 15 m Rand
+  const A = [Math.min(...lo) - pn, Math.min(...la) - pl], B = [Math.max(...lo) + pn, Math.max(...la) + pl];
+  return [[A[0], A[1]], [B[0], A[1]], [B[0], B[1]], [A[0], B[1]], [A[0], A[1]]];
 }
+// Mitte der gesperrten Fläche: liegt eine Route nah daran, fährt sie durch die Meldung
+const sperrMitte = m => { const p = sperrPolygon(m); return [(p[0][1] + p[2][1]) / 2, (p[0][0] + p[2][0]) / 2]; };
 // Umfahrung: Valhalla meidet die Stelle; zusätzlich bis zu 2 Alternativen anfragen und die schnellste nehmen
 async function umfahrungBerechnen(m, startOrt){
   const anf = anfrage(orteListe(startOrt), E.profil);
   anf.exclude_polygons = [sperrPolygon(m)];
   if(!punkte.via || viaErreicht) anf.alternates = 2;
   const trip = await valhalla(anf);
-  const kandidaten = [trip, ...letzteAlternativen].map(baueRoute).filter(r => naechstAufRoute(m.ll[0], r).d > 40);
+  const kandidaten = [trip, ...letzteAlternativen].map(baueRoute).filter(r => naechstAufRoute(sperrMitte(m), r).d > 30);
   if(!kandidaten.length) throw new Error('keine Umfahrung gefunden');
   const r = kandidaten.reduce((a, b) => b.zeit < a.zeit ? b : a);
   r.label = m.art === 8 ? 'Umfahrung der Sperrung' : 'Stauumfahrung';
@@ -1341,7 +1349,7 @@ function verkehrNav(ab, aufR, restZeitOhne){
       if(A.fix.richtung !== null && A.fix.v > 2){ start.heading = Math.round(A.fix.richtung); start.heading_tolerance = 45; }
       const altRest = restZeitOhne + verkehrVerzoegerung(ab);
       umfahrungBerechnen(m, start).then(u => {
-        if(!navAktiv || naechstAufRoute(m.ll[0], u).d < 40) return;
+        if(!navAktiv || naechstAufRoute(sperrMitte(m), u).d < 30) return;
         const spart = Math.round((altRest - u.zeit) / 60);
         if(m.art !== 8 && m.s !== 4 && spart < 5) return;
         zeigeAngebot(m, u, spart);
