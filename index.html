@@ -1243,7 +1243,8 @@ function zeigeVerkehrListe(){
   if(!E.ttKey || !route){ el.innerHTML = ''; return; }
   if(VK.fehler){ el.innerHTML = `<div class="vk"><span class="pk vk0"></span><span>Verkehr: ${esc(VK.fehler)}</span></div>`; return; }
   const umf = (VK.umfahren && altRoutes.some(a => a.label === 'Durch die Sperrung') ? `<div class="vk"><span class="pk vk4"></span><span>Umfahren: ${esc(VK.umfahren)}</span></div>` : '')
-    + (VK.umfahrFehler ? `<div class="vk"><span class="pk vk0"></span><span>${esc(VK.umfahrFehler)}</span></div>` : '');
+    + (VK.umfahrFehler ? `<div class="vk"><span class="pk vk0"></span><span>${esc(VK.umfahrFehler)}</span></div>` : '')
+    + (VK.diag && VK.diag.length ? `<details style="font-size:12px;color:var(--grau)"><summary>Details zur Umfahrung</summary>${VK.diag.map(t => `<div>${esc(t)}</div>`).join('')}</details>` : '');
   if(!VK.meldungen.length){ el.innerHTML = umf + (VK.laeuft ? '<div class="vk"><span class="pk vk0"></span><span>Verkehr wird geladen …</span></div>' : '<div class="vk"><span class="pk vk1" style="background:#12b76a"></span><span>Verkehr: keine Meldungen auf der Route</span></div>'); return; }
   el.innerHTML = umf + VK.meldungen.slice(0, 5).map(m => `<div class="vk"><span class="pk vk${m.art === 8 ? 4 : m.s}"></span><span>${esc(meldungsText(m))}</span></div>`).join('') +
     (VK.meldungen.length > 5 ? `<div class="vk"><span class="pk vk0"></span><span>… und ${VK.meldungen.length - 5} weitere</span></div>` : '');
@@ -1286,7 +1287,7 @@ const sperrMitte = m => { const pts = innenPunkte(m, true); return pts[Math.floo
 // Gewählt wird nach Fahrzeit + 20 s je Abbiegung – Schleichwege durch Wohngebiete verlieren so.
 async function umfahrungBerechnen(meldungen, startOrt){
   const liste = [].concat(meldungen), m = liste[0];
-  const kandidaten = [];
+  const kandidaten = []; VK.diag = [];
   for(const puffer of [15, 80, 200]){
     const anf = anfrage(orteListe(startOrt), E.profil);
     anf.exclude_polygons = liste.flatMap(x => sperrPolygone(x, puffer));   // ALLE schweren Meldungen zugleich meiden
@@ -1295,19 +1296,24 @@ async function umfahrungBerechnen(meldungen, startOrt){
     try{
       const trip = await valhalla(anf);
       const liste = [trip, ...(puffer === 15 ? letzteAlternativen : [])].map(baueRoute);
+      liste.forEach(r => r.puffer = puffer);
       kandidaten.push(...liste);
-    }catch(e){}
+    }catch(e){ VK.diag.push(`Sperrbreite ${puffer} m: Valhalla-Fehler – ${e.message}`); }
   }
+  const durch = r => liste.find(x => innenPunkte(x, true).some((p, i, a) => !(i % Math.ceil(a.length / 5)) && naechstAufRoute(p, r).d <= 25));
   // Route gilt als Umfahrung, wenn sie die Mitte jeder Meldung meidet (Enden dürfen berührt werden: Kreuzungen)
   const ok = kandidaten.filter(r => liste.every(x => innenPunkte(x, true).every((p, i, a) => (i % Math.ceil(a.length / 5)) || naechstAufRoute(p, r).d > 25)));
   if(!ok.length) throw new Error('keine Umfahrung gefunden');
   const wert = r => r.zeit + 20 * r.man.length;
+  kandidaten.forEach(r => { const d = durch(r);
+    VK.diag.push(`Sperrbreite ${r.puffer} m: ${fmtZeit(r.zeit)}, ${fmtKm(r.km)}, ${r.man.length} Abbiegungen – ${d ? 'verworfen, fährt durch ' + (d.strassen[0] || '') + ' ' + (VK_ART[d.art] || '') : 'möglich'}`); });
   const r = ok.reduce((a, b) => wert(b) < wert(a) ? b : a);
+  VK.diag.push(`Gewählt: Sperrbreite ${r.puffer} m (${fmtZeit(r.zeit)}, ${fmtKm(r.km)})`);
   r.label = liste.some(x => x.art === 8) ? 'Umfahrung der Sperrung' : liste.every(x => x.art === 1) ? 'Unfall-Umfahrung' : 'Stauumfahrung';
   return r;
 }
 async function verkehrPlanung(r){
-  VK.roh = []; VK.meldungen = []; VK.fehler = ''; VK.umfahren = ''; VK.umfahrFehler = ''; setzeVerkehrKarte();
+  VK.roh = []; VK.meldungen = []; VK.fehler = ''; VK.umfahren = ''; VK.umfahrFehler = ''; VK.diag = []; setzeVerkehrKarte();
   if(!E.ttKey.trim()){ zeigeVerkehrListe(); return; }
   VK.laeuft = true; zeigeVerkehrListe();
   try{
