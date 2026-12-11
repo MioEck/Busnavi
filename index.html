@@ -75,6 +75,16 @@ body.nacht .rund{color:var(--neon)}
 .altZeile{display:flex;align-items:center;gap:10px;background:var(--knopf);border-radius:12px;padding:8px 10px;cursor:pointer}
 .altZeile .strich{width:22px;height:6px;border-radius:3px;background:#5aa0d8;flex:none}
 .altZeile .t{flex:1;font-size:14px}
+#sumVerkehr:empty,#navVerkehr:empty,#navAngebot:empty{display:none}
+#sumVerkehr{margin-top:6px;display:flex;flex-direction:column;gap:4px}
+.vk{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.3}
+.vk .pk{flex:none;width:12px;height:12px;border-radius:50%;margin-top:3px}
+.vk1{background:#fdb022}.vk2{background:#f79009}.vk3{background:#d92d20}.vk4{background:#7a0b0b}.vk0{background:#98a2b3}
+#navVerkehr{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:700;border-radius:10px;padding:6px 10px;background:#fff4e5;color:#7a2e0e}
+body.nacht #navVerkehr{background:#3a1d0b;color:#ffd6ae}
+#navAngebot{background:var(--panel);border:2px solid #f79009;border-radius:16px;padding:10px 12px;box-shadow:0 6px 18px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:8px}
+#navAngebot .t{font-weight:700;font-size:15px}
+#navAngebot .reihe button{flex:1}
 #navStrasse{align-self:center;max-width:100%;box-sizing:border-box;background:var(--panel);border-radius:14px;padding:8px 14px;font-weight:700;font-size:16px;box-shadow:0 6px 18px rgba(16,60,40,.22);display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden}
 #navStrasse span.n{overflow:hidden;text-overflow:ellipsis}
 #navStrasse:empty{display:none}
@@ -148,6 +158,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
     <div id="sumAltInfo" class="klein-t" style="margin-top:4px"></div>
     <div id="sumAlt"></div>
     <div id="sumHinweis"></div>
+    <div id="sumVerkehr"></div>
     <div class="reihe" style="margin-top:8px">
       <button class="klein" id="btnListe">☰ Abbiegungen</button>
       <button class="klein" id="btnUebersicht">⤢ Gesamtübersicht</button>
@@ -170,10 +181,12 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
       <div id="navText">Warte auf GPS …</div>
       <div id="navSchild"></div>
       <div id="navSpuren"></div>
+      <div id="navVerkehr"></div>
       <div id="navDanach"></div>
     </div>
   </div>
   <div id="navUnten" class="panel">
+    <div id="navAngebot"></div>
     <div id="navStrasse"></div>
     <div id="navMitte">
     <div id="tempoBox">
@@ -256,6 +269,9 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   <div class="erkl">Automatisch: dunkel ab Sonnenuntergang, hell ab Sonnenaufgang (berechnet für deinen Standort).</div>
   <div class="feld">Tempo-100-Zulassung<input id="eT100" type="checkbox"></div>
   <div class="erkl">Für die Tempoanzeige: Bus außerorts 80 km/h, auf der Autobahn mit Tempo-100-Zulassung 100 km/h. Innerorts und darunter gilt das Schild aus der Karte.</div>
+  <h2 style="margin-top:16px">Verkehr (TomTom)</h2>
+  <div class="feld">TomTom-Schlüssel<input id="eTtKey" type="text" autocomplete="off" spellcheck="false" placeholder="leer = aus"></div>
+  <div class="erkl">Schlüssel aus my.tomtom.com › Keys. Er bleibt nur auf diesem Gerät. Kostenlos: 2.500 Abfragen pro Monat. <span id="ttZaehlerText"></span></div>
   <div class="feld">Routing-Server<input id="eServer" type="text"></div>
   <div class="erkl">Standard: öffentlicher Server des FOSSGIS e.V. (ohne Gewähr, max. 1 Anfrage/Sekunde).</div>
   <div class="reihe" style="margin-top:12px"><button id="btnEinstReset">Standard</button><button class="haupt" id="btnEinstOk">Speichern</button></div>
@@ -266,7 +282,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 'use strict';
 /* ---------- Einstellungen ---------- */
 const STANDARD = {profil:'bus', laenge:13, breite:2.55, hoehe:3.75, gewicht:12, speed:98, hgv:true,
-  achslast:'', achsen:'', vergleich:true, alleAlt:true, genau:false, abbiegen:5, autobahn:0.5, strecke:0.3, ton:true, nordenOben:false, nacht:'auto', t100:true, server:'https://valhalla1.openstreetmap.de'};
+  achslast:'', achsen:'', vergleich:true, alleAlt:true, genau:false, abbiegen:5, autobahn:0.5, strecke:0.3, ton:true, nordenOben:false, nacht:'auto', t100:true, ttKey:'', server:'https://valhalla1.openstreetmap.de'};
 function laden(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
 function speichern(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 let E = Object.assign({}, STANDARD, laden('busnavi_einst', {}));
@@ -325,6 +341,11 @@ map.on('style.load', () => {
   map.on('mouseleave', 'alt', () => map.getCanvas().style.cursor = '');
   map.addLayer({id:'vergleich', type:'line', source:'vergleich', layout:{'line-join':'round', 'line-cap':'round'},
     paint:{'line-color':'#5b6470', 'line-width':5, 'line-opacity':.85, 'line-dasharray':[1.5, 1.5]}}, vor);
+  map.addSource('verkehr', {type:'geojson', data:verkehrDaten()});
+  map.addLayer({id:'verkehr-linie', type:'line', source:'verkehr', filter:['==', ['geometry-type'], 'LineString'], layout:{'line-join':'round', 'line-cap':'round'},
+    paint:{'line-color':['match', ['get', 's'], 4, '#7a0b0b', 3, '#d92d20', 2, '#f79009', 1, '#fdb022', '#98a2b3'], 'line-width':['interpolate', ['linear'], ['zoom'], 8, 5, 16, 13], 'line-opacity':.9}});
+  map.addLayer({id:'verkehr-punkt', type:'circle', source:'verkehr', filter:['==', ['geometry-type'], 'Point'],
+    paint:{'circle-radius':8, 'circle-color':['match', ['get', 's'], 4, '#7a0b0b', 3, '#d92d20', 2, '#f79009', 1, '#fdb022', '#98a2b3'], 'circle-stroke-color':'#fff', 'circle-stroke-width':2.5}});
   map.addLayer({id:'route-glow', type:'line', source:'route', layout:{'line-join':'round', 'line-cap':'round'},
     paint:{'line-color':'#6dff8f', 'line-blur':6, 'line-opacity':.7, 'line-width':['interpolate', ['linear'], ['zoom'], 8, 12, 16, 26]}}, vor);
   map.addLayer({id:'route-rand', type:'line', source:'route', layout:{'line-join':'round', 'line-cap':'round'},
@@ -622,6 +643,7 @@ async function berechne(){
     altGeliefert = letzteAlternativen.length;
     altRoutes = E.alleAlt ? letzteAlternativen.map(baueRoute) : [sinnvolleAlternative(route, letzteAlternativen)].filter(Boolean);
     setzeLinie('alt', altRoutes.length ? altRoutes.map(r => r.form) : null);
+    verkehrPlanung(route);
     zeigeErgebnis();
     ladeStreckenInfo(route);
     status('Route berechnet', 1500);
@@ -679,16 +701,17 @@ function zeigeAlt(){
     ? (altGeliefert ? `Keine sinnvolle Alternative – verworfen: ${altGruende.join(', ')}. Alle zeigen: ⚙ › „Alle Alternativen zeigen“.` : 'Valhalla hat für diese Strecke keine Alternative geliefert') : '';
   if(!altRoutes.length || navAktiv){ $('sumAlt').innerHTML = ''; return; }
   $('sumAlt').innerHTML = altRoutes.map((a, i) => {
-    const dz = Math.round((a.zeit - route.zeit) / 60);
+    const dz = Math.round((a.zeit - (route.zeit + verkehrVerzoegerung(0))) / 60);   // Hauptroute inkl. gemeldeter Staus
     const dzText = dz === 0 ? 'gleich schnell' : (dz > 0 ? '+' : '−') + Math.abs(dz) + ' min';
-    return `<div class="altZeile" data-i="${i}" role="button" tabindex="0"><span class="strich"></span><span class="t">Alternative${altRoutes.length > 1 ? ' ' + (i + 1) : ''}: ${fmtZeit(a.zeit)} (${dzText}) · ${fmtKm(a.km)}</span><button class="klein">Nehmen</button></div>`;
+    const name = a.label || ('Alternative' + (altRoutes.length > 1 ? ' ' + (i + 1) : ''));
+    return `<div class="altZeile" data-i="${i}" role="button" tabindex="0"><span class="strich"></span><span class="t">${name}: ${fmtZeit(a.zeit)} (${dzText}) · ${fmtKm(a.km)}</span><button class="klein">Nehmen</button></div>`;
   }).join('');
 }
 function nimmAlternative(i){
   const a = altRoutes[i || 0]; if(!a || navAktiv) return;
   altRoutes[i || 0] = route; route = a;
   setzeLinie('route', route.form); setzeLinie('alt', altRoutes.map(r => r.form));
-  zeigeErgebnis(); ladeStreckenInfo(route);
+  verkehrNeuFiltern(); zeigeErgebnis(); ladeStreckenInfo(route);
   status('Alternative gewählt', 1500);
 }
 $('sumAlt').addEventListener('click', e => { const z = e.target.closest('.altZeile'); if(z) nimmAlternative(+z.dataset.i); });
@@ -735,8 +758,9 @@ $('manoever').addEventListener('click', e => {
   });
 });
 function zeigeErgebnis(){
-  const an = new Date(Date.now() + route.zeit * 1000);
-  $('sumHaupt').textContent = `${fmtZeit(route.zeit)} · ${fmtKm(route.km)}`;
+  const stau = verkehrVerzoegerung(0);
+  const an = new Date(Date.now() + (route.zeit + stau) * 1000);
+  $('sumHaupt').textContent = `${fmtZeit(route.zeit + stau)} · ${fmtKm(route.km)}`;
   const pName = E.profil === 'bus' ? 'Busprofil' : (E.hgv ? 'Lkw ohne Lkw-Verbote' : 'Lkw-Profil');
   $('sumNeben').textContent = `Ankunft ca. ${fmtUhr(an)} · ${pName} · ${dez(E.hoehe)} m hoch, ${dez(E.gewicht)} t`;
   const h = [];
@@ -745,6 +769,7 @@ function zeigeErgebnis(){
   if(s.has_ferry) h.push('Route enthält eine Fähre.');
   if(s.has_highway === false && route.km > 80) h.push('Keine Autobahn auf der Route.');
   $('sumHinweis').innerHTML = h.map(x => `<div class="hinweis">${x}</div>`).join('');
+  zeigeVerkehrListe();
   $('ergebnis').classList.remove('offen');
   zeigeAlt();
   $('manoever').innerHTML = route.man.map((m, i) => `<div class="man" data-i="${i}"><div class="pf">${symbol(m)}</div><div>${m.instruction}</div><div class="d">${m.length ? fmtKm(m.length) : ''}</div></div>`).join('');
@@ -999,6 +1024,7 @@ async function startNav(){
   if(!posMarker) posMarker = new maplibregl.Marker({element:elMarker('<svg class="pos-icon" viewBox="0 0 34 34" style="width:44px;height:44px;overflow:visible"><circle cx="17" cy="17" r="17" fill="#6dff8f" opacity=".3"/><circle cx="17" cy="17" r="12.5" fill="#123d2a" stroke="#fff" stroke-width="2.5"/><path d="M17 8 L23.5 24 L17 20 L10.5 24 Z" fill="#7dff5a" style="filter:drop-shadow(0 0 3px #7dff5a)"/></svg>'),
     rotationAlignment:'map'}).setLngLat(map.getCenter()).addTo(map);
   cancelAnimationFrame(A.raf); A.raf = requestAnimationFrame(bild);
+  verkehrStarten();
   if(stelleMarker){ stelleMarker.remove(); stelleMarker = null; } popupZu();
   $('planer').style.display = 'none'; $('planerKlein').style.display = 'none'; $('ergebnis').style.display = 'none'; $('nav').style.display = 'block';
   tonKnopf();
@@ -1008,7 +1034,7 @@ async function startNav(){
     {enableHighAccuracy:true, maximumAge:0, timeout:20000});
 }
 function stopNav(){
-  navAktiv = false; cancelAnimationFrame(A.raf); clearTimeout(rueckTimer); $('btnZentrieren').classList.remove('aus');
+  navAktiv = false; cancelAnimationFrame(A.raf); clearTimeout(rueckTimer); verkehrStoppen(); $('btnZentrieren').classList.remove('aus');
   if(watchId !== null) navigator.geolocation.clearWatch(watchId); watchId = null;
   try{ wakeLock && wakeLock.release(); }catch(e){} wakeLock = null;
   speechSynthesis.cancel();
@@ -1021,6 +1047,7 @@ function routeLeeren(){
   for(const m of [posMarker, stelleMarker]) if(m) m.remove();
   posMarker = stelleMarker = null;
   setzeLinie('route', null); setzeLinie('vergleich', null); setzeLinie('alt', null); altRoutes = [];
+  VK.roh = []; VK.meldungen = []; setzeVerkehrKarte();
   ['start','via','ziel'].forEach(entfernePunkt); $('zeileVia').style.display = 'none';
   route = null; viaErreicht = false;
   $('ergebnis').style.display = 'none'; $('ergebnis').classList.remove('offen'); $('manoever').innerHTML = '';
@@ -1116,7 +1143,8 @@ function gpsUpdate(pos){
   // Restweg und Ankunft (Zeit anteilig nach Strecke)
   const gesamt = route.kum[route.kum.length - 1] || 1;
   const rest = Math.max(0, gesamt - r.entlang);
-  const restZeit = route.zeit * rest / gesamt;
+  verkehrNav(r.entlang, aufR, route.zeit * rest / gesamt);
+  const restZeit = route.zeit * rest / gesamt + verkehrVerzoegerung(r.entlang);
   $('navRest').textContent = fmtZeit(restZeit);
   $('navKm').textContent = fmtKm(rest / 1000);
   $('navAnkunft').textContent = fmtUhr(new Date(Date.now() + restZeit * 1000));
@@ -1129,9 +1157,197 @@ async function neuBerechnen(p, heading){
   if(heading !== null){ start.heading = Math.round(heading); start.heading_tolerance = 45; }
   try{
     const trip = await valhalla(anfrage(orteListe(start), E.profil));
-    route = baueRoute(trip); ladeStreckenInfo(route); angesagt = {}; zeigeIdx = -1; A.routeNeu = true; if(A.fix) A.fix.aufRoute = false; zeichneRoute(); zeigeErgebnis(); $('ergebnis').style.display = 'none';
+    route = baueRoute(trip); ladeStreckenInfo(route); verkehrNeuFiltern(); verkehrBald(); angesagt = {}; zeigeIdx = -1; A.routeNeu = true; if(A.fix) A.fix.aufRoute = false; zeichneRoute(); zeigeErgebnis(); $('ergebnis').style.display = 'none';
     status('Route neu berechnet', 1500); sprich('Route wurde neu berechnet.');
   }catch(e){ status('Neuberechnung fehlgeschlagen: ' + e.message, 5000); }
+}
+
+/* ---------- Verkehrsmeldungen (TomTom Traffic Incidents) ---------- */
+const VK = {roh:[], meldungen:[], timer:0, letzte:0, angesagt:{}, angeboten:{}, angebot:null, laeuft:false};
+const VK_ART = {1:'Unfall', 2:'Nebel', 3:'Gefahr', 4:'Regen', 5:'Glätte', 6:'Stau', 7:'Fahrstreifen gesperrt', 8:'Straße gesperrt', 9:'Baustelle', 10:'Wind', 11:'Überflutung', 14:'Pannenfahrzeug'};
+function ttZaehler(n){
+  const m = new Date().toISOString().slice(0, 7); let z = laden('busnavi_tt', {m, n:0});
+  if(z.m !== m) z = {m, n:0};
+  if(n){ z.n += n; speichern('busnavi_tt', z); }
+  return z.n;
+}
+const flaeche = b => { const km = 111.32; return (b[2] - b[0]) * km * Math.cos((b[1] + b[3]) / 2 * Math.PI / 180) * (b[3] - b[1]) * km; };
+// Rechtecke entlang der Route, je unter 10.000 km² (TomTom-Grenze)
+function bboxListe(r, von, bis){
+  const out = []; let box = null;
+  for(let i = 0; i < r.form.length; i++){
+    const e = r.kum[i]; if(e < von - 1000) continue; if(e > bis + 1000) break;
+    const [la, lo] = r.form[i];
+    const nb = box ? [Math.min(box[0], lo), Math.min(box[1], la), Math.max(box[2], lo), Math.max(box[3], la)] : [lo, la, lo, la];
+    if(box && flaeche(nb) > 7000){ out.push(box); box = [lo, la, lo, la]; } else box = nb;
+  }
+  if(box) out.push(box);
+  return out.map(b => [b[0] - 0.01, b[1] - 0.008, b[2] + 0.01, b[3] + 0.008]);
+}
+async function holeVerkehr(r, von, bis){
+  const boxen = bboxListe(r, von, bis).slice(0, 6);
+  const felder = '{incidents{type,geometry{type,coordinates},properties{iconCategory,magnitudeOfDelay,events{description},from,to,length,delay,roadNumbers}}}';
+  const alle = [];
+  for(const b of boxen){
+    const url = 'https://api.tomtom.com/traffic/services/5/incidentDetails?key=' + encodeURIComponent(E.ttKey.trim()) +
+      '&bbox=' + b.map(x => x.toFixed(5)).join(',') + '&fields=' + encodeURIComponent(felder) + '&language=de-DE&timeValidityFilter=present';
+    const res = await fetch(url); ttZaehler(1);
+    if(res.status === 403 || res.status === 401) throw new Error('TomTom-Schlüssel ungültig oder gesperrt');
+    if(!res.ok) throw new Error('TomTom HTTP ' + res.status);
+    const d = await res.json(); alle.push(...(d.incidents || []));
+  }
+  const gesehen = new Set();
+  return alle.filter(x => { const k = JSON.stringify(x.geometry && x.geometry.coordinates && x.geometry.coordinates[0]); if(gesehen.has(k)) return false; gesehen.add(k); return true; });
+}
+function naechstAufRoute(p, r){
+  const f = r.form, cosLat = Math.cos(p[0] * Math.PI / 180); let best = {d:Infinity, entlang:0};
+  for(let i = 0; i < f.length - 1; i++){
+    const ax = f[i][1] * cosLat, ay = f[i][0], bx = f[i+1][1] * cosLat, by = f[i+1][0], px = p[1] * cosLat, py = p[0];
+    const dx = bx - ax, dy = by - ay, l2 = dx*dx + dy*dy;
+    let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0; t = Math.max(0, Math.min(1, t));
+    const d = dist(p, [ay + t * dy, (ax + t * dx) / cosLat]);
+    if(d < best.d) best = {d, entlang:r.kum[i] + t * (r.kum[i+1] - r.kum[i])};
+  }
+  return best;
+}
+// Nur Meldungen, die auf der Route liegen UND in Fahrtrichtung (nicht Gegenfahrbahn)
+function aufRouteFiltern(r, liste){
+  const out = [];
+  for(const inc of liste){
+    const g = inc.geometry, pr = inc.properties || {}; if(!g || !g.coordinates) continue;
+    const ll = (g.type === 'Point' ? [g.coordinates] : g.coordinates).map(c => [c[1], c[0]]);
+    const n = Math.min(6, ll.length), treffer = [];
+    for(let k = 0; k < n; k++){
+      const idx = n === 1 ? 0 : Math.round(k * (ll.length - 1) / (n - 1));
+      const q = naechstAufRoute(ll[idx], r);
+      if(q.d < (g.type === 'Point' ? 25 : 35)) treffer.push(q.entlang);
+    }
+    if(!treffer.length || (n > 1 && treffer.length < 2)) continue;
+    if(n > 1 && treffer[treffer.length - 1] <= treffer[0]) continue;      // Gegenrichtung
+    out.push({art:pr.iconCategory || 0, s:pr.magnitudeOfDelay ?? 0, text:(pr.events && pr.events[0] && pr.events[0].description) || VK_ART[pr.iconCategory] || 'Meldung',
+      von:pr.from || '', bis:pr.to || '', laenge:pr.length || 0, delay:pr.delay || 0, strassen:pr.roadNumbers || [],
+      eStart:Math.min(...treffer), eEnde:Math.max(...treffer), ll, typ:g.type});
+  }
+  return out.sort((a, b) => a.eStart - b.eStart);
+}
+function verkehrDaten(){
+  return {type:'FeatureCollection', features:(VK.meldungen || []).map(m => ({type:'Feature', properties:{s:m.art === 8 ? 4 : m.s},
+    geometry:{type:m.typ === 'Point' ? 'Point' : 'LineString', coordinates:m.typ === 'Point' ? [m.ll[0][1], m.ll[0][0]] : m.ll.map(p => [p[1], p[0]])}}))};
+}
+function setzeVerkehrKarte(){ const q = map.getSource && map.getSource('verkehr'); if(q) q.setData(verkehrDaten()); }
+function verkehrNeuFiltern(){ VK.meldungen = route ? aufRouteFiltern(route, VK.roh) : []; setzeVerkehrKarte(); }
+const verkehrVerzoegerung = ab => (VK.meldungen || []).filter(m => m.eEnde > ab).reduce((s, m) => s + (m.delay || 0), 0);
+const meldungsText = m => `${m.strassen[0] ? m.strassen[0] + ': ' : ''}${m.text}${m.von && m.bis ? ` (${m.von} – ${m.bis})` : ''}${m.laenge >= 500 ? ', ' + fmtKm(m.laenge / 1000) : ''}${m.delay >= 60 ? ', +' + Math.round(m.delay / 60) + ' min' : ''}`;
+function zeigeVerkehrListe(){
+  const el = $('sumVerkehr'); if(!el) return;
+  if(!E.ttKey || !route){ el.innerHTML = ''; return; }
+  if(VK.fehler){ el.innerHTML = `<div class="vk"><span class="pk vk0"></span><span>Verkehr: ${esc(VK.fehler)}</span></div>`; return; }
+  if(!VK.meldungen.length){ el.innerHTML = VK.laeuft ? '<div class="vk"><span class="pk vk0"></span><span>Verkehr wird geladen …</span></div>' : '<div class="vk"><span class="pk vk1" style="background:#12b76a"></span><span>Verkehr: keine Meldungen auf der Route</span></div>'; return; }
+  el.innerHTML = VK.meldungen.slice(0, 5).map(m => `<div class="vk"><span class="pk vk${m.art === 8 ? 4 : m.s}"></span><span>${esc(meldungsText(m))}</span></div>`).join('') +
+    (VK.meldungen.length > 5 ? `<div class="vk"><span class="pk vk0"></span><span>… und ${VK.meldungen.length - 5} weitere</span></div>` : '');
+}
+// Lohnt sich eine Umfahrung? Sperrung oder mind. 5 min Verzögerung
+const lohntUmfahrung = m => m.art === 8 || m.s === 4 || (m.delay || 0) >= 300;
+const meldungsSchluessel = m => m.ll[0].map(x => x.toFixed(4)).join(',');
+// kleines Rechteck um die ersten ~300 m der Meldung -> Valhalla meidet diese Stelle
+function sperrPolygon(m){
+  const pts = [m.ll[0]]; let lauf = 0;
+  for(let i = 1; i < m.ll.length && lauf < 300; i++){ lauf += dist(m.ll[i-1], m.ll[i]); pts.push(m.ll[i]); }
+  const la = pts.map(p => p[0]), lo = pts.map(p => p[1]), pl = 0.00025, pn = 0.0004;
+  const a = [Math.min(...lo) - pn, Math.min(...la) - pl], b = [Math.max(...lo) + pn, Math.max(...la) + pl];
+  return [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]], [a[0], a[1]]];
+}
+async function umfahrungBerechnen(m, startOrt){
+  const anf = anfrage(orteListe(startOrt), E.profil);
+  anf.exclude_polygons = [sperrPolygon(m)];
+  const trip = await valhalla(anf);
+  const r = baueRoute(trip); r.label = 'Stauumfahrung';
+  return r;
+}
+async function verkehrPlanung(r){
+  VK.roh = []; VK.meldungen = []; VK.fehler = ''; setzeVerkehrKarte();
+  if(!E.ttKey.trim()){ zeigeVerkehrListe(); return; }
+  VK.laeuft = true; zeigeVerkehrListe();
+  try{
+    const roh = await holeVerkehr(r, 0, Infinity);
+    if(route !== r) return;
+    VK.roh = roh; verkehrNeuFiltern();
+    // schwere Meldung auf der Route -> Umfahrung als zusätzliche Alternative
+    const schwer = VK.meldungen.find(lohntUmfahrung);
+    if(schwer && !punkte.via){
+      try{
+        const u = await umfahrungBerechnen(schwer, null);
+        if(route === r && naechstAufRoute(schwer.ll[0], u).d > 40){ altRoutes.push(u); setzeLinie('alt', altRoutes.map(x => x.form)); }
+      }catch(e){}
+    }
+  }catch(e){ VK.fehler = e.message; }
+  VK.laeuft = false;
+  if(route === r && !navAktiv) zeigeErgebnis();
+}
+// Während der Fahrt: alle 5 min die nächsten 60 km abfragen
+async function verkehrAbfrage(){
+  if(!navAktiv || !route || !E.ttKey.trim()) return;
+  VK.letzte = Date.now();
+  const ab = A.fix ? A.fix.entlang : 0, r = route;
+  try{
+    const roh = await holeVerkehr(r, ab, ab + 60000);
+    if(route !== r) return;
+    VK.roh = roh; VK.fehler = ''; verkehrNeuFiltern();
+  }catch(e){ VK.fehler = e.message; }
+}
+function verkehrStarten(){
+  VK.angesagt = {}; VK.angeboten = {}; VK.angebot = null; $('navAngebot').innerHTML = '';
+  clearInterval(VK.timer);
+  if(!E.ttKey.trim()) return;
+  VK.timer = setInterval(verkehrAbfrage, 5 * 60 * 1000);
+  setTimeout(verkehrAbfrage, 3000);
+}
+function verkehrStoppen(){ clearInterval(VK.timer); VK.timer = 0; VK.angebot = null; $('navAngebot').innerHTML = ''; $('navVerkehr').innerHTML = ''; }
+function verkehrBald(){ if(navAktiv && Date.now() - VK.letzte > 60000) setTimeout(verkehrAbfrage, 2000); }
+// Anzeige, Ansage und Umfahrungsangebot während der Fahrt
+function verkehrNav(ab, aufR, restZeitOhne){
+  const vor = (VK.meldungen || []).filter(m => m.eEnde > ab);
+  const m = vor[0];
+  const el = $('navVerkehr');
+  if(!m || m.eStart - ab > 50000){ el.innerHTML = ''; }
+  else {
+    const bis = Math.max(0, m.eStart - ab);
+    const html = `<span class="pk vk${m.art === 8 ? 4 : m.s}" style="width:12px;height:12px;border-radius:50%;flex:none"></span><span>${bis < 100 ? 'Jetzt' : 'In ' + fmtKm(bis / 1000)}: ${esc(m.strassen[0] ? m.strassen[0] + ' ' : '')}${esc(VK_ART[m.art] || m.text)}${m.delay >= 60 ? ' · +' + Math.round(m.delay / 60) + ' min' : ''}</span>`;
+    if(el.innerHTML !== html) el.innerHTML = html;
+    const k = meldungsSchluessel(m);
+    if(bis < 15000 && bis > 300 && !VK.angesagt[k]){
+      VK.angesagt[k] = 1;
+      sprich(`Achtung, in ${bis >= 1000 ? Math.round(bis / 1000) + ' Kilometern' : Math.round(bis / 100) * 100 + ' Metern'} ${VK_ART[m.art] || 'eine Verkehrsmeldung'}${m.delay >= 60 ? ', etwa ' + Math.round(m.delay / 60) + ' Minuten Verzögerung' : ''}.`);
+    }
+    // Umfahrung anbieten (einmal je Meldung), nur wenn noch genug Abstand
+    if(aufR && lohntUmfahrung(m) && bis > 1500 && !VK.angeboten[k] && A.fix){
+      VK.angeboten[k] = 1;
+      const start = {lat:A.fix.lat, lon:A.fix.lon, type:'break'};
+      if(A.fix.richtung !== null && A.fix.v > 2){ start.heading = Math.round(A.fix.richtung); start.heading_tolerance = 45; }
+      const altRest = restZeitOhne + verkehrVerzoegerung(ab);
+      umfahrungBerechnen(m, start).then(u => {
+        if(!navAktiv || naechstAufRoute(m.ll[0], u).d < 40) return;
+        const spart = Math.round((altRest - u.zeit) / 60);
+        if(m.art !== 8 && m.s !== 4 && spart < 5) return;
+        zeigeAngebot(m, u, spart);
+      }).catch(() => {});
+    }
+  }
+}
+function zeigeAngebot(m, u, spart){
+  VK.angebot = u;
+  const grund = `${m.strassen[0] ? m.strassen[0] + ': ' : ''}${VK_ART[m.art] || 'Verkehrsmeldung'}`;
+  const t = spart > 0 ? `Umleitung spart ca. ${spart} min` : 'Umleitung um die Sperrung';
+  $('navAngebot').innerHTML = `<div class="t">${esc(grund)} – ${esc(t)}</div><div class="reihe"><button class="haupt" id="angebotJa">Umleitung nehmen</button><button id="angebotNein">Nein</button></div>`;
+  sprich(`${grund} voraus. ${t}.`);
+  $('angebotJa').onclick = () => {
+    if(!VK.angebot) return;
+    route = VK.angebot; VK.angebot = null; $('navAngebot').innerHTML = '';
+    ladeStreckenInfo(route); verkehrNeuFiltern(); angesagt = {}; zeigeIdx = -1; A.routeNeu = true; if(A.fix) A.fix.aufRoute = false;
+    zeichneRoute(); sprich('Umleitung übernommen.');
+  };
+  $('angebotNein').onclick = () => { VK.angebot = null; $('navAngebot').innerHTML = ''; };
+  setTimeout(() => { if(VK.angebot === u){ VK.angebot = null; $('navAngebot').innerHTML = ''; } }, 45000);
 }
 
 /* ---------- Zuletzt angefahrene Ziele ---------- */
@@ -1243,11 +1459,11 @@ $('favDatei').onchange = async e => {
 
 /* ---------- Einstellungsdialog ---------- */
 const eFelder = {profil:'eProfil', laenge:'eLaenge', breite:'eBreite', hoehe:'eHoehe', gewicht:'eGewicht', speed:'eSpeed',
-  hgv:'eHgv', achslast:'eAchslast', achsen:'eAchsen', vergleich:'eVergleich', alleAlt:'eAlleAlt', genau:'eGenau', abbiegen:'eAbbiegen', autobahn:'eAutobahn', strecke:'eStrecke', ton:'eTon', nacht:'eNacht', t100:'eT100', server:'eServer'};
+  hgv:'eHgv', achslast:'eAchslast', achsen:'eAchsen', vergleich:'eVergleich', alleAlt:'eAlleAlt', genau:'eGenau', abbiegen:'eAbbiegen', autobahn:'eAutobahn', strecke:'eStrecke', ton:'eTon', nacht:'eNacht', t100:'eT100', ttKey:'eTtKey', server:'eServer'};
 function fuelleDialog(w){ for(const [k, id] of Object.entries(eFelder)){ const el = $(id); if(el.type === 'checkbox') el.checked = !!w[k]; else el.value = w[k]; } }
 const zeigeRegler = () => { $('eAutobahnW').textContent = String($('eAutobahn').value).replace('.', ','); $('eStreckeW').textContent = String($('eStrecke').value).replace('.', ','); };
 $('eAutobahn').oninput = zeigeRegler; $('eStrecke').oninput = zeigeRegler;
-$('btnEinst').onclick = () => { fuelleDialog(E); zeigeRegler(); $('dlgEinst').showModal(); };
+$('btnEinst').onclick = () => { fuelleDialog(E); zeigeRegler(); $('ttZaehlerText').textContent = `Diesen Monat verbraucht: ${ttZaehler(0)}.`; $('dlgEinst').showModal(); };
 $('btnEinstReset').onclick = () => { fuelleDialog(STANDARD); zeigeRegler(); };
 $('btnEinstOk').onclick = () => {
   for(const [k, id] of Object.entries(eFelder)){ const el = $(id); E[k] = el.type === 'checkbox' ? el.checked : el.value; }

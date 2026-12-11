@@ -1,5 +1,5 @@
 // Bus-Navi Service Worker: speichert nur die App selbst. Karten und Routing brauchen Internet.
-const CACHE = 'busnavi-v18';
+const CACHE = 'busnavi-v19';
 const DATEIEN = [
   './', './index.html', './manifest.json', './icon-192.png', './icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.css',
@@ -15,7 +15,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   // Routing, Suche und Kartenkacheln immer live
-  if (/openstreetmap\.(de|org)$/.test(url.hostname) || /openfreemap\.org$/.test(url.hostname)) return;
+  if (/openstreetmap\.(de|org)$/.test(url.hostname) || /openfreemap\.org$/.test(url.hostname) || /tomtom\.com$/.test(url.hostname)) return;
   // App-Dateien: erst Netz (für Updates), sonst Cache
   e.respondWith(
     fetch(e.request).then(r => {
