@@ -314,6 +314,7 @@ const FARBEN = {
   water:'#8cc8f2', waterway_river:'#559de9', waterway_other:'#559de9', waterway_tunnel:'#559de9'
 };
 const FARB_EIGENSCHAFT = {fill:'fill-color', line:'line-color'};
+const SCHRIFT = 1.35;   // Vergrößerung der Kartenbeschriftung
 let routenKoord = null, vergleichKoord = null;
 const leer = {type:'FeatureCollection', features:[]};
 const linie = koord => koord ? {type:'Feature', properties:{}, geometry:{type:'LineString', coordinates:koord.map(p => [p[1], p[0]])}} : leer;
@@ -324,6 +325,14 @@ map.on('style.load', () => {
   }
   try{ map.setPaintProperty('landcover_wood', 'fill-opacity', 0.85); }catch(e){}
   try{ map.setPaintProperty('background', 'background-color', '#eaf3e8'); }catch(e){}
+  // Geschäfte, Restaurants usw. ausblenden (Haltestellen/Bahnhöfe bleiben)
+  for(const l of map.getStyle().layers) if(/^poi_r/.test(l.id)){ try{ map.setLayoutProperty(l.id, 'visibility', 'none'); }catch(e){} }
+  // Beschriftungen größer, damit sie während der Fahrt lesbar sind
+  const gross = v => typeof v === 'number' ? Math.round(v * SCHRIFT * 10) / 10
+    : (Array.isArray(v) && (v[0] === 'interpolate' || v[0] === 'step')) ? v.map((x, i) => ((v[0] === 'step' ? (i === 2 || (i >= 4 && i % 2 === 0)) : (i >= 4 && i % 2 === 0)) && typeof x === 'number') ? Math.round(x * SCHRIFT * 10) / 10 : x) : v;
+  for(const l of map.getStyle().layers) if(l.type === 'symbol' && l.layout && l.layout['text-size'] !== undefined){
+    try{ map.setLayoutProperty(l.id, 'text-size', gross(l.layout['text-size'])); }catch(e){}
+  }
   if(map.getLayer('building-3d')){
     try{ map.setPaintProperty('building-3d', 'fill-extrusion-color', '#dfe6da'); map.setPaintProperty('building-3d', 'fill-extrusion-opacity', 0.85); }catch(e){}
   }
@@ -347,11 +356,11 @@ map.on('style.load', () => {
   map.addLayer({id:'verkehr-punkt', type:'circle', source:'verkehr', filter:['==', ['geometry-type'], 'Point'],
     paint:{'circle-radius':8, 'circle-color':['match', ['get', 's'], 4, '#7a0b0b', 3, '#d92d20', 2, '#f79009', 1, '#fdb022', '#98a2b3'], 'circle-stroke-color':'#fff', 'circle-stroke-width':2.5}});
   map.addLayer({id:'route-glow', type:'line', source:'route', layout:{'line-join':'round', 'line-cap':'round'},
-    paint:{'line-color':'#6dff8f', 'line-blur':6, 'line-opacity':.7, 'line-width':['interpolate', ['linear'], ['zoom'], 8, 12, 16, 26]}}, vor);
+    paint:{'line-color':'#6dff8f', 'line-blur':8, 'line-opacity':.7, 'line-width':['interpolate', ['linear'], ['zoom'], 8, 16, 16, 38]}}, vor);
   map.addLayer({id:'route-rand', type:'line', source:'route', layout:{'line-join':'round', 'line-cap':'round'},
-    paint:{'line-color':'#ffffff', 'line-width':['interpolate', ['linear'], ['zoom'], 8, 6, 16, 14]}}, vor);
+    paint:{'line-color':'#ffffff', 'line-width':['interpolate', ['linear'], ['zoom'], 8, 9, 16, 22]}}, vor);
   map.addLayer({id:'route', type:'line', source:'route', layout:{'line-join':'round', 'line-cap':'round'},
-    paint:{'line-color':'#00b860', 'line-width':['interpolate', ['linear'], ['zoom'], 8, 3.5, 16, 9]}}, vor);
+    paint:{'line-color':'#00b860', 'line-width':['interpolate', ['linear'], ['zoom'], 8, 6, 16, 15]}}, vor);
   tagFarben = null; pruefeNacht(true);
 });
 
@@ -1024,7 +1033,7 @@ async function startNav(){
   merkeZiel(); setzeLinie('alt', null); altRoutes = [];
   Object.assign(A, {padding:null, start:false, fix:null, letzt:0, zoom:17.6, neigung:45, uebergangBis:0, routeNeu:false, naechstB:Infinity});
   $('btnZentrieren').classList.remove('aus');
-  if(!posMarker) posMarker = new maplibregl.Marker({element:elMarker('<svg class="pos-icon" viewBox="0 0 34 34" style="width:44px;height:44px;overflow:visible"><circle cx="17" cy="17" r="17" fill="#6dff8f" opacity=".3"/><circle cx="17" cy="17" r="12.5" fill="#123d2a" stroke="#fff" stroke-width="2.5"/><path d="M17 8 L23.5 24 L17 20 L10.5 24 Z" fill="#7dff5a" style="filter:drop-shadow(0 0 3px #7dff5a)"/></svg>'),
+  if(!posMarker) posMarker = new maplibregl.Marker({element:elMarker('<svg class="pos-icon" viewBox="0 0 34 34" style="width:68px;height:68px;overflow:visible"><circle cx="17" cy="17" r="17" fill="#6dff8f" opacity=".3"/><circle cx="17" cy="17" r="12.5" fill="#123d2a" stroke="#fff" stroke-width="2.5"/><path d="M17 8 L23.5 24 L17 20 L10.5 24 Z" fill="#7dff5a" style="filter:drop-shadow(0 0 3px #7dff5a)"/></svg>'),
     rotationAlignment:'map'}).setLngLat(map.getCenter()).addTo(map);
   cancelAnimationFrame(A.raf); A.raf = requestAnimationFrame(bild);
   verkehrStarten();
