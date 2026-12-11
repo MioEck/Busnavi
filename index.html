@@ -861,12 +861,15 @@ function zeigeTempo(kmh, ab){
   $('tempoZahl').textContent = isFinite(t) ? t : '–';
   let limit = null, bus = false;
   if(ab){
-    const kappe = ab.klasse === 'motorway' && E.t100 ? 100 : 80;   // StVO: Kraftomnibusse außerorts 80, Tempo-100-Bus auf Autobahn 100
+    // StVO: Bus außerorts 80; mit Tempo-100-Zulassung auf Autobahn und Kraftfahrstraße 100.
+    // Kraftfahrstraßen sind in OSM meist Klasse "trunk" – Valhalla liefert kein eigenes Merkmal dafür.
+    const schnell = /motorway|trunk/.test(String(ab.klasse));
+    const kappe = schnell && E.t100 ? 100 : 80;
     const schild = ab.tempo > 0 && ab.tempo < 200 ? ab.tempo : null;
     if(schild){ limit = Math.min(schild, kappe); bus = kappe < schild; }
-    else if(ab.klasse === 'motorway'){ limit = kappe; bus = true; }
+    else if(schnell){ limit = kappe; bus = true; }
   }
-  $('limit').hidden = !limit;
+  $('limit').hidden = !limit; $('limit').title = ab ? `Straßenklasse: ${ab.klasse || '?'} · Schild: ${ab.tempo || 'keins'}` : '';
   if(limit){ $('limitZahl').textContent = limit; $('limitBus').textContent = bus ? 'BUS' : ''; }
   $('tempo').classList.toggle('zuSchnell', !!limit && t > limit + 3);
 }
