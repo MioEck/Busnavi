@@ -1242,7 +1242,8 @@ function zeigeVerkehrListe(){
   const el = $('sumVerkehr'); if(!el) return;
   if(!E.ttKey || !route){ el.innerHTML = ''; return; }
   if(VK.fehler){ el.innerHTML = `<div class="vk"><span class="pk vk0"></span><span>Verkehr: ${esc(VK.fehler)}</span></div>`; return; }
-  const umf = VK.umfahren && altRoutes.some(a => a.label === 'Durch die Sperrung') ? `<div class="vk"><span class="pk vk4"></span><span>Umfahren: ${esc(VK.umfahren)}</span></div>` : '';
+  const umf = (VK.umfahren && altRoutes.some(a => a.label === 'Durch die Sperrung') ? `<div class="vk"><span class="pk vk4"></span><span>Umfahren: ${esc(VK.umfahren)}</span></div>` : '')
+    + (VK.umfahrFehler ? `<div class="vk"><span class="pk vk0"></span><span>${esc(VK.umfahrFehler)}</span></div>` : '');
   if(!VK.meldungen.length){ el.innerHTML = umf + (VK.laeuft ? '<div class="vk"><span class="pk vk0"></span><span>Verkehr wird geladen …</span></div>' : '<div class="vk"><span class="pk vk1" style="background:#12b76a"></span><span>Verkehr: keine Meldungen auf der Route</span></div>'); return; }
   el.innerHTML = umf + VK.meldungen.slice(0, 5).map(m => `<div class="vk"><span class="pk vk${m.art === 8 ? 4 : m.s}"></span><span>${esc(meldungsText(m))}</span></div>`).join('') +
     (VK.meldungen.length > 5 ? `<div class="vk"><span class="pk vk0"></span><span>… und ${VK.meldungen.length - 5} weitere</span></div>` : '');
@@ -1254,13 +1255,14 @@ const meldungsSchluessel = m => m.ll[0].map(x => x.toFixed(4)).join(',');
 // Gesperrte Flächen für Valhalla. Die ganze Meldung wird abgedeckt (ohne die ersten/letzten ~30 m,
 // damit Kreuzungen davor/dahinter frei bleiben). puffer = seitlicher Rand in Metern:
 // klein = nur die Straße selbst, groß = auch Schleichwege durch Wohngebiete direkt daneben.
-function innenPunkte(m){
+function innenPunkte(m, kern){
   const kum = [0]; for(let i = 1; i < m.ll.length; i++) kum.push(kum[i-1] + dist(m.ll[i-1], m.ll[i]));
   const L = kum[kum.length - 1];
   if(m.ll.length < 2 || L < 60) return [m.ll[0]];
   const bei = e => { let i = 1; while(i < kum.length - 1 && kum[i] < e) i++; const seg = kum[i] - kum[i-1] || 1, t = Math.min(1, Math.max(0, (e - kum[i-1]) / seg));
     return [m.ll[i-1][0] + (m.ll[i][0] - m.ll[i-1][0]) * t, m.ll[i-1][1] + (m.ll[i][1] - m.ll[i-1][1]) * t]; };
-  const rand = Math.min(30, L * 0.2), a = rand, b = L - rand, schritt = Math.max(50, (b - a) / 40), pts = [];
+  // Sperrfläche: Enden ~60 m frei (Kreuzungen!). kern = nur mittlere Hälfte (für Prüfung und breite Sperrflächen)
+  const rand = kern ? L * 0.25 : Math.min(60, L * 0.2), a = rand, b = L - rand, schritt = Math.max(50, (b - a) / 40), pts = [];
   for(let e = a; e < b; e += schritt) pts.push(bei(e));
   pts.push(bei(b));
   return pts;
@@ -1272,20 +1274,20 @@ function kasten(pts, puffer){
   return [[A[0], A[1]], [B[0], A[1]], [B[0], B[1]], [A[0], B[1]], [A[0], A[1]]];
 }
 function sperrPolygone(m, puffer){
-  const pts = innenPunkte(m);
+  const pts = innenPunkte(m, puffer > 60);
   if(pts.length < 2) return [kasten(pts, Math.max(puffer, 20))];
   if(puffer > 60) return [kasten(pts, puffer)];                      // großer Puffer: ein Rechteck um alles
   const out = [];                                                    // schmal: Kette kleiner Rechtecke entlang der Straße
   for(let i = 1; i < pts.length; i++) out.push(kasten([pts[i-1], pts[i]], puffer));
   return out;
 }
-const sperrMitte = m => { const pts = innenPunkte(m); return pts[Math.floor(pts.length / 2)]; };
+const sperrMitte = m => { const pts = innenPunkte(m, true); return pts[Math.floor(pts.length / 2)]; };
 // Umfahrung: drei Versuche (schmal / mittel / weit gesperrt), höherer Abbiege-Aufschlag gegen Zickzack.
 // Gewählt wird nach Fahrzeit + 20 s je Abbiegung – Schleichwege durch Wohngebiete verlieren so.
 async function umfahrungBerechnen(meldungen, startOrt){
   const liste = [].concat(meldungen), m = liste[0];
   const kandidaten = [];
-  for(const puffer of [15, 150, 350]){
+  for(const puffer of [15, 80, 200]){
     const anf = anfrage(orteListe(startOrt), E.profil);
     anf.exclude_polygons = liste.flatMap(x => sperrPolygone(x, puffer));   // ALLE schweren Meldungen zugleich meiden
     const opt = anf.costing_options[E.profil]; opt.maneuver_penalty = Math.max(+E.abbiegen || 5, 20);
@@ -1296,7 +1298,8 @@ async function umfahrungBerechnen(meldungen, startOrt){
       kandidaten.push(...liste);
     }catch(e){}
   }
-  const ok = kandidaten.filter(r => liste.every(x => innenPunkte(x).every((p, i, a) => (i % Math.ceil(a.length / 5)) || naechstAufRoute(p, r).d > 25)));
+  // Route gilt als Umfahrung, wenn sie die Mitte jeder Meldung meidet (Enden dürfen berührt werden: Kreuzungen)
+  const ok = kandidaten.filter(r => liste.every(x => innenPunkte(x, true).every((p, i, a) => (i % Math.ceil(a.length / 5)) || naechstAufRoute(p, r).d > 25)));
   if(!ok.length) throw new Error('keine Umfahrung gefunden');
   const wert = r => r.zeit + 20 * r.man.length;
   const r = ok.reduce((a, b) => wert(b) < wert(a) ? b : a);
@@ -1304,7 +1307,7 @@ async function umfahrungBerechnen(meldungen, startOrt){
   return r;
 }
 async function verkehrPlanung(r){
-  VK.roh = []; VK.meldungen = []; VK.fehler = ''; VK.umfahren = ''; setzeVerkehrKarte();
+  VK.roh = []; VK.meldungen = []; VK.fehler = ''; VK.umfahren = ''; VK.umfahrFehler = ''; setzeVerkehrKarte();
   if(!E.ttKey.trim()){ zeigeVerkehrListe(); return; }
   VK.laeuft = true; zeigeVerkehrListe();
   try{
@@ -1333,7 +1336,7 @@ async function verkehrPlanung(r){
           } else altRoutes.push(u);
           setzeLinie('alt', altRoutes.map(x => x.form));
         }
-      }catch(e){}
+      }catch(e){ VK.umfahrFehler = 'Keine Umfahrung gefunden (' + e.message + ')'; }
     }
   }catch(e){ VK.fehler = e.message; }
   VK.laeuft = false;
