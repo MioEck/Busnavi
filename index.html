@@ -55,7 +55,19 @@ button:disabled{opacity:.5}
 #navPfeil svg{width:56px;height:56px;display:block}
 #navDist{font-size:21px;font-weight:800;color:#fff;line-height:1.1;text-align:center}
 #navKarte{flex:1;min-width:0;background:var(--panel);border-radius:22px;padding:12px 14px;box-shadow:0 10px 30px rgba(16,60,40,.2);display:flex;flex-direction:column;gap:8px}
-#navText{font-size:18px;font-weight:700;line-height:1.25;color:var(--fg)}
+#navText{font-size:18px;font-weight:700;line-height:1.25;color:inherit}
+/* Anweisung im Look deutscher Wegweiser: Autobahn blau, außerorts gelb, innerorts weiß */
+#navKarte.sblau{background:#1a5aa8;color:#fff;box-shadow:inset 0 0 0 3px #fff,0 10px 30px rgba(16,60,40,.25)}
+#navKarte.sgelb{background:#ffd400;color:#111;box-shadow:inset 0 0 0 3px #111,0 10px 30px rgba(16,60,40,.25)}
+#navKarte.sweiss{background:#fff;color:#111;box-shadow:inset 0 0 0 3px #111,0 10px 30px rgba(16,60,40,.25)}
+#navKarte.sblau #navDanach,#navKarte.sgelb #navDanach,#navKarte.sweiss #navDanach{color:inherit;opacity:.8}
+#navKarte.sblau .spur,#navKarte.sgelb .spur,#navKarte.sweiss .spur{background:rgba(0,0,0,.14);color:inherit}
+#navKarte.sblau .spur.aktiv,#navKarte.sgelb .spur.aktiv,#navKarte.sweiss .spur.aktiv{background:#123d2a;color:var(--neon)}
+.ziele{display:flex;flex-direction:column;gap:2px;font-size:21px;font-weight:800;line-height:1.15}
+#navKarte.sblau .schild.a{box-shadow:0 0 0 2px #fff}
+#navKarte.sgelb .schild.b,#navKarte.sweiss .schild.b{box-shadow:0 0 0 2px #111}
+.ausf{display:inline-flex;align-items:center;gap:4px;background:#fff;color:#1a5aa8;border-radius:5px;padding:2px 7px;font-weight:800;font-size:14px}
+.klein-anw{font-size:14px;font-weight:600;opacity:.85}
 #navSchild{display:none;gap:6px;flex-wrap:wrap}
 .schild{font-weight:800;font-size:13px;border-radius:6px;padding:3px 8px}
 .schild.b{background:#ffd000;color:#1d1700}.schild.a{background:#1a62c7;color:#fff}
@@ -326,7 +338,16 @@ map.on('style.load', () => {
   try{ map.setPaintProperty('landcover_wood', 'fill-opacity', 0.85); }catch(e){}
   try{ map.setPaintProperty('background', 'background-color', '#eaf3e8'); }catch(e){}
   // Geschäfte, Restaurants usw. ausblenden (Haltestellen/Bahnhöfe bleiben)
-  for(const l of map.getStyle().layers) if(/^poi_r/.test(l.id)){ try{ map.setLayoutProperty(l.id, 'visibility', 'none'); }catch(e){} }
+  // Sonderziele: nur Bushaltestellen, Bahnhöfe und Tankstellen – Geschäfte usw. weg; Symbole größer
+  for(const l of map.getStyle().layers) if(/^poi_r/.test(l.id)){
+    try{
+      if(l.id === 'poi_r1'){
+        map.setFilter(l.id, ['all', ['==', ['geometry-type'], 'Point'], ['match', ['get', 'class'], ['bus', 'railway', 'fuel'], true, false]]);
+        map.setLayoutProperty(l.id, 'icon-size', 1.6);
+      } else map.setLayoutProperty(l.id, 'visibility', 'none');
+    }catch(e){}
+  }
+  if(map.getLayer('poi_transit')){ try{ map.setLayoutProperty('poi_transit', 'icon-size', 1.6); }catch(e){} }
   // Beschriftungen größer, damit sie während der Fahrt lesbar sind
   const gross = v => typeof v === 'number' ? Math.round(v * SCHRIFT * 10) / 10
     : (Array.isArray(v) && (v[0] === 'interpolate' || v[0] === 'step')) ? v.map((x, i) => ((v[0] === 'step' ? (i === 2 || (i >= 4 && i % 2 === 0)) : (i >= 4 && i % 2 === 0)) && typeof x === 'number') ? Math.round(x * SCHRIFT * 10) / 10 : x) : v;
@@ -857,10 +878,27 @@ function ausfahrtAusText(t){
 /* Anweisung mit Straßenschild: B-Nummer gelb, A-Nummer blau wie auf den Schildern */
 function zeigeAnweisung(n){
   const namen = [].concat(n.street_names || [], n.begin_street_names || []);
-  const refs = [...new Set(namen.map(x => (x.match(/^\s*([AB])\s?(\d+[a-z]?)\s*$/) || []).slice(1).join(' ')).filter(Boolean))];
+  const sg = n.sign || {}, el = k => (sg[k] || []).map(x => x.text).filter(Boolean);
+  const zweige = el('exit_branch_elements'), richtung = el('exit_toward_elements'), nummer = el('exit_number_elements'), ausfName = el('exit_name_elements');
+  const refs = [...new Set(namen.concat(zweige).map(x => (x.match(/^\s*([AB])\s?(\d+[a-z]?)\s*$/) || []).slice(1).join(' ')).filter(Boolean))];
   let text = n.instruction || '';
   for(const r of refs){ const muster = r.replace(' ', '\\s?'); text = text.replace(new RegExp('\\s*/\\s*' + muster + '\\b|\\b' + muster + '\\s*/\\s*', 'g'), ''); }
-  $('navText').textContent = text;
+  // Schildfarbe: Autobahn blau, innerorts-typische Straßen weiß, sonst gelb
+  const vor = route && route.abschnitte ? abschnittBei(Math.max(0, route.kum[n.b] - 60)) : null;
+  const nach = route && route.abschnitte ? abschnittBei(route.kum[Math.min(n.b, route.kum.length - 1)] + 60) : null;
+  const kl = x => x ? String(x.klasse) : '';
+  let stil = 'sgelb';
+  if(/motorway/.test(kl(vor)) || /motorway/.test(kl(nach)) || refs.some(r => r[0] === 'A') || nummer.length) stil = 'sblau';
+  else if(/residential|service|unclassified|living/.test(kl(nach))) stil = 'sweiss';
+  if(n.type === 4 || n.type === 5 || n.type === 6) stil = 'sweiss';
+  const k = $('navKarte'); k.classList.remove('sblau', 'sgelb', 'sweiss'); k.classList.add(stil);
+  const ziele = richtung.length ? richtung : ausfName;
+  if(ziele.length || nummer.length){
+    // Wegweiser: Ausfahrtnummer, Straßennummern, Ziele groß
+    $('navText').innerHTML = `${nummer.length ? `<div><span class="ausf">Ausfahrt ${esc(nummer[0])}</span></div>` : ''}` +
+      (ziele.length ? `<div class="ziele">${ziele.slice(0, 3).map(z => `<span>${esc(z)}</span>`).join('')}</div>` : '') +
+      `<div class="klein-anw">${esc(text)}</div>`;
+  } else $('navText').textContent = text;
   $('navSchild').innerHTML = refs.map(r => `<span class="schild ${r[0] === 'A' ? 'a' : 'b'}">${r}</span>`).join('');
   $('navSchild').style.display = refs.length ? 'flex' : 'none';
 }
