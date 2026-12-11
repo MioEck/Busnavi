@@ -1250,31 +1250,54 @@ function zeigeVerkehrListe(){
 // Lohnt sich eine Umfahrung? Sperrung oder mind. 5 min Verzögerung
 const lohntUmfahrung = m => m.art === 8 || m.s === 4 || (m.delay || 0) >= 300;
 const meldungsSchluessel = m => m.ll[0].map(x => x.toFixed(4)).join(',');
-// Schmales Rechteck im INNEREN der Meldung (nicht am Anfang): sonst wird oft die Kreuzung davor
-// mitgesperrt und damit auch die sinnvolle Umleitung, die genau dort abbiegt.
-function sperrPolygon(m){
+// Gesperrte Flächen für Valhalla. Die ganze Meldung wird abgedeckt (ohne die ersten/letzten ~30 m,
+// damit Kreuzungen davor/dahinter frei bleiben). puffer = seitlicher Rand in Metern:
+// klein = nur die Straße selbst, groß = auch Schleichwege durch Wohngebiete direkt daneben.
+function innenPunkte(m){
   const kum = [0]; for(let i = 1; i < m.ll.length; i++) kum.push(kum[i-1] + dist(m.ll[i-1], m.ll[i]));
   const L = kum[kum.length - 1];
-  const punktBei = e => { let i = 1; while(i < kum.length - 1 && kum[i] < e) i++; const seg = kum[i] - kum[i-1] || 1, t = Math.min(1, Math.max(0, (e - kum[i-1]) / seg));
+  if(m.ll.length < 2 || L < 60) return [m.ll[0]];
+  const bei = e => { let i = 1; while(i < kum.length - 1 && kum[i] < e) i++; const seg = kum[i] - kum[i-1] || 1, t = Math.min(1, Math.max(0, (e - kum[i-1]) / seg));
     return [m.ll[i-1][0] + (m.ll[i][0] - m.ll[i-1][0]) * t, m.ll[i-1][1] + (m.ll[i][1] - m.ll[i-1][1]) * t]; };
-  let pts;
-  if(m.ll.length < 2 || L < 60) pts = [m.ll[0]];
-  else { const a = Math.min(80, L * 0.35), b = Math.min(L * 0.65, a + 150); pts = [punktBei(a), punktBei((a + b) / 2), punktBei(b)]; }
-  const la = pts.map(p => p[0]), lo = pts.map(p => p[1]), pl = 0.00014, pn = 0.00023;   // ca. 15 m Rand
-  const A = [Math.min(...lo) - pn, Math.min(...la) - pl], B = [Math.max(...lo) + pn, Math.max(...la) + pl];
+  const rand = Math.min(30, L * 0.2), a = rand, b = L - rand, schritt = Math.max(50, (b - a) / 40), pts = [];
+  for(let e = a; e < b; e += schritt) pts.push(bei(e));
+  pts.push(bei(b));
+  return pts;
+}
+function kasten(pts, puffer){
+  const dl = puffer / 111320, dn = puffer / (111320 * Math.cos(pts[0][0] * Math.PI / 180));
+  const la = pts.map(p => p[0]), lo = pts.map(p => p[1]);
+  const A = [Math.min(...lo) - dn, Math.min(...la) - dl], B = [Math.max(...lo) + dn, Math.max(...la) + dl];
   return [[A[0], A[1]], [B[0], A[1]], [B[0], B[1]], [A[0], B[1]], [A[0], A[1]]];
 }
-// Mitte der gesperrten Fläche: liegt eine Route nah daran, fährt sie durch die Meldung
-const sperrMitte = m => { const p = sperrPolygon(m); return [(p[0][1] + p[2][1]) / 2, (p[0][0] + p[2][0]) / 2]; };
-// Umfahrung: Valhalla meidet die Stelle; zusätzlich bis zu 2 Alternativen anfragen und die schnellste nehmen
+function sperrPolygone(m, puffer){
+  const pts = innenPunkte(m);
+  if(pts.length < 2) return [kasten(pts, Math.max(puffer, 20))];
+  if(puffer > 60) return [kasten(pts, puffer)];                      // großer Puffer: ein Rechteck um alles
+  const out = [];                                                    // schmal: Kette kleiner Rechtecke entlang der Straße
+  for(let i = 1; i < pts.length; i++) out.push(kasten([pts[i-1], pts[i]], puffer));
+  return out;
+}
+const sperrMitte = m => { const pts = innenPunkte(m); return pts[Math.floor(pts.length / 2)]; };
+// Umfahrung: drei Versuche (schmal / mittel / weit gesperrt), höherer Abbiege-Aufschlag gegen Zickzack.
+// Gewählt wird nach Fahrzeit + 20 s je Abbiegung – Schleichwege durch Wohngebiete verlieren so.
 async function umfahrungBerechnen(m, startOrt){
-  const anf = anfrage(orteListe(startOrt), E.profil);
-  anf.exclude_polygons = [sperrPolygon(m)];
-  if(!punkte.via || viaErreicht) anf.alternates = 2;
-  const trip = await valhalla(anf);
-  const kandidaten = [trip, ...letzteAlternativen].map(baueRoute).filter(r => naechstAufRoute(sperrMitte(m), r).d > 30);
-  if(!kandidaten.length) throw new Error('keine Umfahrung gefunden');
-  const r = kandidaten.reduce((a, b) => b.zeit < a.zeit ? b : a);
+  const kandidaten = [];
+  for(const puffer of [15, 150, 350]){
+    const anf = anfrage(orteListe(startOrt), E.profil);
+    anf.exclude_polygons = sperrPolygone(m, puffer);
+    const opt = anf.costing_options[E.profil]; opt.maneuver_penalty = Math.max(+E.abbiegen || 5, 20);
+    if(puffer === 15 && (!punkte.via || viaErreicht)) anf.alternates = 2;
+    try{
+      const trip = await valhalla(anf);
+      const liste = [trip, ...(puffer === 15 ? letzteAlternativen : [])].map(baueRoute);
+      kandidaten.push(...liste);
+    }catch(e){}
+  }
+  const ok = kandidaten.filter(r => innenPunkte(m).every((p, i, a) => (i % Math.ceil(a.length / 5)) || naechstAufRoute(p, r).d > 25));
+  if(!ok.length) throw new Error('keine Umfahrung gefunden');
+  const wert = r => r.zeit + 20 * r.man.length;
+  const r = ok.reduce((a, b) => wert(b) < wert(a) ? b : a);
   r.label = m.art === 8 ? 'Umfahrung der Sperrung' : 'Stauumfahrung';
   return r;
 }
