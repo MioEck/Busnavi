@@ -1281,7 +1281,7 @@ async function verkehrPlanung(r){
     const rPlanung = r;
     // schwere Meldung auf der Route -> Umfahrung als zusätzliche Alternative
     const schwer = VK.meldungen.find(lohntUmfahrung);
-    if(schwer && !punkte.via){
+    if(schwer){   // auch mit Über-Punkt: Valhalla meidet die Stelle trotzdem
       try{
         const u = await umfahrungBerechnen(schwer, null);
         if(route === r){
