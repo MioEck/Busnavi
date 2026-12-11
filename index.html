@@ -1281,11 +1281,12 @@ function sperrPolygone(m, puffer){
 const sperrMitte = m => { const pts = innenPunkte(m); return pts[Math.floor(pts.length / 2)]; };
 // Umfahrung: drei Versuche (schmal / mittel / weit gesperrt), höherer Abbiege-Aufschlag gegen Zickzack.
 // Gewählt wird nach Fahrzeit + 20 s je Abbiegung – Schleichwege durch Wohngebiete verlieren so.
-async function umfahrungBerechnen(m, startOrt){
+async function umfahrungBerechnen(meldungen, startOrt){
+  const liste = [].concat(meldungen), m = liste[0];
   const kandidaten = [];
   for(const puffer of [15, 150, 350]){
     const anf = anfrage(orteListe(startOrt), E.profil);
-    anf.exclude_polygons = sperrPolygone(m, puffer);
+    anf.exclude_polygons = liste.flatMap(x => sperrPolygone(x, puffer));   // ALLE schweren Meldungen zugleich meiden
     const opt = anf.costing_options[E.profil]; opt.maneuver_penalty = Math.max(+E.abbiegen || 5, 20);
     if(puffer === 15 && (!punkte.via || viaErreicht)) anf.alternates = 2;
     try{
@@ -1294,11 +1295,11 @@ async function umfahrungBerechnen(m, startOrt){
       kandidaten.push(...liste);
     }catch(e){}
   }
-  const ok = kandidaten.filter(r => innenPunkte(m).every((p, i, a) => (i % Math.ceil(a.length / 5)) || naechstAufRoute(p, r).d > 25));
+  const ok = kandidaten.filter(r => liste.every(x => innenPunkte(x).every((p, i, a) => (i % Math.ceil(a.length / 5)) || naechstAufRoute(p, r).d > 25)));
   if(!ok.length) throw new Error('keine Umfahrung gefunden');
   const wert = r => r.zeit + 20 * r.man.length;
   const r = ok.reduce((a, b) => wert(b) < wert(a) ? b : a);
-  r.label = m.art === 8 ? 'Umfahrung der Sperrung' : 'Stauumfahrung';
+  r.label = liste.some(x => x.art === 8) ? 'Umfahrung der Sperrung' : 'Stauumfahrung';
   return r;
 }
 async function verkehrPlanung(r){
@@ -1311,14 +1312,21 @@ async function verkehrPlanung(r){
     VK.roh = roh; verkehrNeuFiltern();
     const rPlanung = r;
     // schwere Meldung auf der Route -> Umfahrung als zusätzliche Alternative
-    const schwer = VK.meldungen.find(lohntUmfahrung);
+    const schwerListe = VK.meldungen.filter(lohntUmfahrung), schwer = schwerListe[0];
     if(schwer){   // auch mit Über-Punkt: Valhalla meidet die Stelle trotzdem
       try{
-        const u = await umfahrungBerechnen(schwer, null);
+        // bis zu 3 Runden: liegt auf der Umfahrung wieder eine Sperrung, wird sie zusätzlich gemieden
+        let u = null;
+        for(let runde = 0; runde < 3; runde++){
+          u = await umfahrungBerechnen(schwerListe, null);
+          const neu = aufRouteFiltern(u, VK.roh).filter(x => lohntUmfahrung(x) && !schwerListe.some(y => meldungsSchluessel(y) === meldungsSchluessel(x)));
+          if(!neu.length) break;
+          schwerListe.push(...neu);
+        }
         if(route === r){
-          if(schwer.art === 8){
+          if(schwerListe.some(x => x.art === 8)){
             // Straße gesperrt: Umfahrung wird zur Hauptroute, die alte bleibt als Alternative
-            r.label = 'Durch die Sperrung'; altRoutes.unshift(r); route = u; VK.umfahren = meldungsText(schwer);
+            r.label = 'Durch die Sperrung'; altRoutes.unshift(r); route = u; VK.umfahren = schwerListe.map(meldungsText).join(' · ');
             setzeLinie('route', route.form); ladeStreckenInfo(route); verkehrNeuFiltern();
             status('Sperrung auf der Route – Umfahrung gewählt', 3000);
           } else altRoutes.push(u);
@@ -1371,7 +1379,9 @@ function verkehrNav(ab, aufR, restZeitOhne){
       const start = {lat:A.fix.lat, lon:A.fix.lon, type:'break'};
       if(A.fix.richtung !== null && A.fix.v > 2){ start.heading = Math.round(A.fix.richtung); start.heading_tolerance = 45; }
       const altRest = restZeitOhne + verkehrVerzoegerung(ab);
-      umfahrungBerechnen(m, start).then(u => {
+      const schwere = vor.filter(x => lohntUmfahrung(x) && x.eStart - ab < 30000);
+      schwere.forEach(x => VK.angeboten[meldungsSchluessel(x)] = 1);
+      umfahrungBerechnen(schwere.length ? schwere : [m], start).then(u => {
         if(!navAktiv || naechstAufRoute(sperrMitte(m), u).d < 30) return;
         const spart = Math.round((altRest - u.zeit) / 60);
         if(m.art !== 8 && m.s !== 4 && spart < 5) return;
