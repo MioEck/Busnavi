@@ -1242,8 +1242,9 @@ function zeigeVerkehrListe(){
   const el = $('sumVerkehr'); if(!el) return;
   if(!E.ttKey || !route){ el.innerHTML = ''; return; }
   if(VK.fehler){ el.innerHTML = `<div class="vk"><span class="pk vk0"></span><span>Verkehr: ${esc(VK.fehler)}</span></div>`; return; }
-  if(!VK.meldungen.length){ el.innerHTML = VK.laeuft ? '<div class="vk"><span class="pk vk0"></span><span>Verkehr wird geladen …</span></div>' : '<div class="vk"><span class="pk vk1" style="background:#12b76a"></span><span>Verkehr: keine Meldungen auf der Route</span></div>'; return; }
-  el.innerHTML = VK.meldungen.slice(0, 5).map(m => `<div class="vk"><span class="pk vk${m.art === 8 ? 4 : m.s}"></span><span>${esc(meldungsText(m))}</span></div>`).join('') +
+  const umf = VK.umfahren && altRoutes.some(a => a.label === 'Durch die Sperrung') ? `<div class="vk"><span class="pk vk4"></span><span>Umfahren: ${esc(VK.umfahren)}</span></div>` : '';
+  if(!VK.meldungen.length){ el.innerHTML = umf + (VK.laeuft ? '<div class="vk"><span class="pk vk0"></span><span>Verkehr wird geladen …</span></div>' : '<div class="vk"><span class="pk vk1" style="background:#12b76a"></span><span>Verkehr: keine Meldungen auf der Route</span></div>'); return; }
+  el.innerHTML = umf + VK.meldungen.slice(0, 5).map(m => `<div class="vk"><span class="pk vk${m.art === 8 ? 4 : m.s}"></span><span>${esc(meldungsText(m))}</span></div>`).join('') +
     (VK.meldungen.length > 5 ? `<div class="vk"><span class="pk vk0"></span><span>… und ${VK.meldungen.length - 5} weitere</span></div>` : '');
 }
 // Lohnt sich eine Umfahrung? Sperrung oder mind. 5 min Verzögerung
@@ -1257,32 +1258,46 @@ function sperrPolygon(m){
   const a = [Math.min(...lo) - pn, Math.min(...la) - pl], b = [Math.max(...lo) + pn, Math.max(...la) + pl];
   return [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]], [a[0], a[1]]];
 }
+// Umfahrung: Valhalla meidet die Stelle; zusätzlich bis zu 2 Alternativen anfragen und die schnellste nehmen
 async function umfahrungBerechnen(m, startOrt){
   const anf = anfrage(orteListe(startOrt), E.profil);
   anf.exclude_polygons = [sperrPolygon(m)];
+  if(!punkte.via || viaErreicht) anf.alternates = 2;
   const trip = await valhalla(anf);
-  const r = baueRoute(trip); r.label = 'Stauumfahrung';
+  const kandidaten = [trip, ...letzteAlternativen].map(baueRoute).filter(r => naechstAufRoute(m.ll[0], r).d > 40);
+  if(!kandidaten.length) throw new Error('keine Umfahrung gefunden');
+  const r = kandidaten.reduce((a, b) => b.zeit < a.zeit ? b : a);
+  r.label = m.art === 8 ? 'Umfahrung der Sperrung' : 'Stauumfahrung';
   return r;
 }
 async function verkehrPlanung(r){
-  VK.roh = []; VK.meldungen = []; VK.fehler = ''; setzeVerkehrKarte();
+  VK.roh = []; VK.meldungen = []; VK.fehler = ''; VK.umfahren = ''; setzeVerkehrKarte();
   if(!E.ttKey.trim()){ zeigeVerkehrListe(); return; }
   VK.laeuft = true; zeigeVerkehrListe();
   try{
     const roh = await holeVerkehr(r, 0, Infinity);
     if(route !== r) return;
     VK.roh = roh; verkehrNeuFiltern();
+    const rPlanung = r;
     // schwere Meldung auf der Route -> Umfahrung als zusätzliche Alternative
     const schwer = VK.meldungen.find(lohntUmfahrung);
     if(schwer && !punkte.via){
       try{
         const u = await umfahrungBerechnen(schwer, null);
-        if(route === r && naechstAufRoute(schwer.ll[0], u).d > 40){ altRoutes.push(u); setzeLinie('alt', altRoutes.map(x => x.form)); }
+        if(route === r){
+          if(schwer.art === 8){
+            // Straße gesperrt: Umfahrung wird zur Hauptroute, die alte bleibt als Alternative
+            r.label = 'Durch die Sperrung'; altRoutes.unshift(r); route = u; VK.umfahren = meldungsText(schwer);
+            setzeLinie('route', route.form); ladeStreckenInfo(route); verkehrNeuFiltern();
+            status('Sperrung auf der Route – Umfahrung gewählt', 3000);
+          } else altRoutes.push(u);
+          setzeLinie('alt', altRoutes.map(x => x.form));
+        }
       }catch(e){}
     }
   }catch(e){ VK.fehler = e.message; }
   VK.laeuft = false;
-  if(route === r && !navAktiv) zeigeErgebnis();
+  if(!navAktiv && route) zeigeErgebnis();
 }
 // Während der Fahrt: alle 5 min die nächsten 60 km abfragen
 async function verkehrAbfrage(){
