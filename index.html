@@ -146,7 +146,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 
 <!-- Routenplaner -->
 <div id="planer" class="panel">
-  <div class="zeile"><span class="lbl l-s">S</span><input id="inStart" placeholder="Start (Ort, Adresse oder 54.47, 9.84)" enterkeyhint="search"><button class="klein" id="btnGps" title="Mein Standort">📍</button></div>
+  <div class="zeile"><span class="lbl l-s">S</span><input id="inStart" placeholder="Start: leer = mein Standort" enterkeyhint="search"><button class="klein" id="btnGps" title="Mein Standort">📍</button></div>
   <div class="zeile" id="zeileVia" style="display:none"><span class="lbl l-v">V</span><input id="inVia" placeholder="Über (z. B. Horner Kreisel)" enterkeyhint="search"><button class="klein" id="btnViaWeg" title="Zwischenziel entfernen">✕</button></div>
   <div class="zeile"><span class="lbl l-z">Z</span><input id="inZiel" placeholder="Ziel" enterkeyhint="search"><button class="klein" id="btnTausch" title="Start und Ziel tauschen">⇅</button></div>
   <div id="treffer"></div>
@@ -496,7 +496,7 @@ map.on('click', e => {
   const div = document.createElement('div');
   [['start','Als Start'],['via','Route über hier'],['ziel','Als Ziel']].forEach(([art, t]) => {
     const b = document.createElement('button'); b.textContent = t;
-    b.onclick = () => { setzePunkt(art, lat, lng, koordText(lat, lng)); popupZu(); };
+    b.onclick = () => { setzePunkt(art, lat, lng, koordText(lat, lng)); popupZu(); zielAuto(art); };
     div.appendChild(b);
   });
   const fb = document.createElement('button'); fb.textContent = '★ Als Favorit speichern';
@@ -513,7 +513,7 @@ function parseKoord(t){ const m = t.trim().match(/^(-?\d{1,2}(?:[.,]\d+)?)\s*[,;
 async function suche(art){
   const t = felder[art].value.trim(); if(!t) return;
   const k = parseKoord(t);
-  if(k){ setzePunkt(art, k.lat, k.lon, koordText(k.lat, k.lon)); zeige(k.lat, k.lon, 14); return; }
+  if(k){ setzePunkt(art, k.lat, k.lon, koordText(k.lat, k.lon)); zeige(k.lat, k.lon, 14); zielAuto(art); return; }
   $('treffer').innerHTML = '<div class="treffer">Suche …</div>';
   try{
     const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=de&accept-language=de&viewbox=7.8,55.1,11.4,53.3&q=' + encodeURIComponent(t);
@@ -521,7 +521,7 @@ async function suche(art){
     $('treffer').innerHTML = '';
     if(!d.length){ $('treffer').innerHTML = '<div class="treffer">Nichts gefunden.</div>'; return; }
     d.forEach(x => { const el = document.createElement('div'); el.className = 'treffer'; el.textContent = x.display_name;
-      el.onclick = () => { const lat = +x.lat, lon = +x.lon; setzePunkt(art, lat, lon, x.display_name.split(',').slice(0,3).join(',')); $('treffer').innerHTML = ''; zeige(lat, lon, 14); };
+      el.onclick = () => { const lat = +x.lat, lon = +x.lon; setzePunkt(art, lat, lon, x.display_name.split(',').slice(0,3).join(',')); $('treffer').innerHTML = ''; zeige(lat, lon, 14); zielAuto(art); };
       $('treffer').appendChild(el); });
   }catch(e){ $('treffer').innerHTML = '<div class="treffer">Suche fehlgeschlagen (Internet?).</div>'; }
 }
@@ -658,10 +658,36 @@ function orteListe(vonPos){
 }
 
 $('btnRoute').onclick = berechne;
+// Eigener Standort: frische GPS-Position (oder die letzte, wenn jünger als 30 s)
+let letzterStandort = null;
+function standortHolen(){
+  if(letzterStandort && Date.now() - letzterStandort.t < 30000) return Promise.resolve(letzterStandort.p);
+  return new Promise((ok, fehler) => {
+    if(!navigator.geolocation) return fehler(new Error('kein GPS'));
+    navigator.geolocation.getCurrentPosition(pos => { const p = [pos.coords.latitude, pos.coords.longitude]; letzterStandort = {p, t:Date.now()}; ok(p); },
+      fehler, {enableHighAccuracy:true, timeout:12000, maximumAge:30000});
+  });
+}
+// Ziel gewählt -> sofort Route berechnen (Start leer = eigener Standort). Mit Start-Eingabe bleibt Planung möglich.
+let rechneGerade = false;
+function zielAuto(art){ if(art === 'ziel' && !rechneGerade && !navAktiv) berechne(); }
+// Standort schon beim Öffnen der App holen, damit es später schnell geht
+setTimeout(() => standortHolen().catch(() => {}), 500);
 async function berechne(){
+  if(rechneGerade) return; rechneGerade = true;
+  try{ await berechneInnen(); } finally { rechneGerade = false; }
+}
+async function berechneInnen(){
   $('treffer').innerHTML = '';
   for(const art of ['start','via','ziel']) if(!punkte[art] && felder[art].value.trim() && parseKoord(felder[art].value)) await suche(art);
-  if(!punkte.start || !punkte.ziel) return status('Bitte Start und Ziel festlegen (Enter drückt Suche)');
+  // Kein Start eingegeben -> automatisch der eigene Standort
+  if(punkte.start && punkte.start.name === 'Mein Standort') entfernePunkt('start');   // Standort immer frisch
+  if(!punkte.start && !felder.start.value.trim() && punkte.ziel){
+    status('Standort wird ermittelt …', 0);
+    try{ const p = await standortHolen(); setzePunkt('start', p[0], p[1], 'Mein Standort'); }
+    catch(e){ return status('Standort nicht verfügbar – bitte Start eingeben', 5000); }
+  }
+  if(!punkte.start || !punkte.ziel) return status('Bitte Ziel festlegen (Enter drückt Suche)');
   viaErreicht = false;
   $('btnRoute').disabled = true; status('Route wird berechnet …', 0);
   try{
@@ -1530,7 +1556,7 @@ $('favListe').addEventListener('click', e => {
   else if(akt === 'oname'){ const n = prompt('Ordnername:', o.name); if(n && n.trim()){ o.name = n.trim(); favSichern(); zeichneFav(); } }
   else if(akt === 'oweg'){ if(confirm(`Ordner „${o.name}“ mit ${o.ziele.length} Favoriten löschen?`)){ FAV.ordner = FAV.ordner.filter(x => x !== o); favSichern(); zeichneFav(); } }
   else if(z && ['start','via','ziel'].includes(akt)){
-    setzePunkt(akt, z.lat, z.lon, z.name); $('dlgFav').close(); zeige(z.lat, z.lon, 14);
+    setzePunkt(akt, z.lat, z.lon, z.name); $('dlgFav').close(); zeige(z.lat, z.lon, 14); zielAuto(akt);
   }
   else if(z && akt === 'mehr'){
     const a = prompt(`„${z.name}“\n1 = Umbenennen\n2 = In anderen Ordner verschieben\n3 = Löschen`, '1');
@@ -1546,7 +1572,7 @@ $('zulListe').addEventListener('click', e => {
   const akt = b.dataset.akt, zEl = b.closest('[data-z]'), z = zEl && ZULETZT.find(x => x.id === zEl.dataset.z);
   if(akt === 'auf'){ offeneOrdner.has('zuletzt') ? offeneOrdner.delete('zuletzt') : offeneOrdner.add('zuletzt'); speichern('busnavi_fav_offen', [...offeneOrdner]); zeichneFav(); return; }
   if(!z) return;
-  if(akt === 'start' || akt === 'ziel'){ setzePunkt(akt, z.lat, z.lon, z.name); $('dlgFav').close(); zeige(z.lat, z.lon, 14); }
+  if(akt === 'start' || akt === 'ziel'){ setzePunkt(akt, z.lat, z.lon, z.name); $('dlgFav').close(); zeige(z.lat, z.lon, 14); zielAuto(akt); }
   else if(akt === 'fav') favHinzufuegen(z.lat, z.lon, z.name);
   else if(akt === 'weg'){ ZULETZT = ZULETZT.filter(x => x !== z); speichern('busnavi_zuletzt', ZULETZT); zeichneFav(); }
 });
