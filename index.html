@@ -627,7 +627,8 @@ function costing(profil){
   if(+E.abbiegen !== 5) o.maneuver_penalty = +E.abbiegen;
   if(+E.autobahn !== 0.5) o.use_highways = +E.autobahn;
   if(+E.strecke !== 0) o.use_distance = +E.strecke;
-  if(E.spiel) o.use_living_streets = 0;   // Spielstraßen so weit wie möglich meiden (Valhalla: 0 = meiden, Bus-Standard 0,1)
+  if(E.spiel) o.use_living_streets = 0;
+  o.service_penalty = 60; o.service_factor = 2;   // Parkplatzgassen, Zufahrten, Wirtschaftswege: für den Bus meiden   // Spielstraßen so weit wie möglich meiden (Valhalla: 0 = meiden, Bus-Standard 0,1)
   if(profil === 'truck'){
     if(E.hgv) o.hgv_no_access_penalty = 30;   // < 43200 erlaubt Straßen mit Lkw-Verbot (mit kleiner Strafzeit)
     if(E.achslast !== '' && +E.achslast) o.axle_load = +E.achslast;
@@ -1232,8 +1233,13 @@ function gpsUpdate(pos){
 
   const r = r0;
   // Abseits der Route -> neu berechnen
-  if(r.d > Math.max(50, (c.accuracy || 0) * 1.5)) abseitsZaehler++; else abseitsZaehler = 0;
-  if(abseitsZaehler >= 3 && Date.now() - letzteNeuberechnung > 15000){ neuBerechnen(p, gpsRichtung); return; }
+  // Abseits: schon nach 2 GPS-Punkten (ca. 2 s) neu rechnen, frühestens alle 10 s
+  if(r.d > Math.max(35, (c.accuracy || 0) * 1.5)) abseitsZaehler++; else abseitsZaehler = 0;
+  if(abseitsZaehler >= 2 && Date.now() - letzteNeuberechnung > 10000){
+    // Fahrtrichtung mitschicken, auch wenn gerade langsam: sonst schlägt Valhalla Wenden vor (Parkplatz usw.)
+    const richtung = gpsRichtung !== null ? gpsRichtung : (A.fix && A.start ? A.richtung : null);
+    neuBerechnen(p, richtung); return;
+  }
 
   // aktuelles / nächstes Manöver
   const idx = route.man.findIndex(m => m.b > r.i);
@@ -1268,10 +1274,19 @@ async function neuBerechnen(p, heading){
   letzteNeuberechnung = Date.now(); abseitsZaehler = 0;
   status('Neue Route wird berechnet …', 0);
   const start = {lat:p[0], lon:p[1], type:'break'};
-  if(heading !== null){ start.heading = Math.round(heading); start.heading_tolerance = 45; }
+  if(heading !== null){ start.heading = Math.round(heading); start.heading_tolerance = 60; }
   try{
-    const trip = await valhalla(anfrage(orteListe(start), E.profil));
-    route = baueRoute(trip); ladeStreckenInfo(route); verkehrNeuFiltern(); verkehrBald(); angesagt = {}; zeigeIdx = -1; A.routeNeu = true; if(A.fix) A.fix.aufRoute = false; zeichneRoute(); zeigeErgebnis(); $('ergebnis').style.display = 'none';
+    const anf = anfrage(orteListe(start), E.profil);
+    // Beim Neuberechnen: lieber geradeaus weiter und dann abbiegen als Zickzack/Wenden über Nebenwege
+    const opt = anf.costing_options[E.profil];
+    opt.maneuver_penalty = Math.max(+E.abbiegen || 5, 15);
+    opt.service_penalty = 300; opt.service_factor = 4;
+    // bereits umfahrene Sperrungen und Spielstraßen bleiben gesperrt
+    const polys = [...((VK.gemieden || []).flatMap(m => sperrPolygone(m, 15))), ...((route && route.spielPolys) || [])];
+    if(polys.length) anf.exclude_polygons = polys;
+    const trip = await valhalla(anf);
+    const altePolys = route && route.spielPolys;
+    route = baueRoute(trip); if(altePolys) route.spielPolys = altePolys; ladeStreckenInfo(route); verkehrNeuFiltern(); verkehrBald(); angesagt = {}; zeigeIdx = -1; A.routeNeu = true; if(A.fix) A.fix.aufRoute = false; zeichneRoute(); zeigeErgebnis(); $('ergebnis').style.display = 'none';
     status('Route neu berechnet', 1500); sprich('Route wurde neu berechnet.');
   }catch(e){ status('Neuberechnung fehlgeschlagen: ' + e.message, 5000); }
 }
