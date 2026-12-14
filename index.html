@@ -262,6 +262,8 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   <div class="feld">Achsanzahl (optional)<input id="eAchsen" type="number" step="1" inputmode="numeric" placeholder="Standard"></div>
   <h2 style="margin-top:16px">Routenwahl feinstellen</h2>
   <div class="erkl" style="margin:0 0 8px">Valhalla wählt die Route mit den geringsten „Kosten“: Fahrzeit plus Aufschläge. Nach „Speichern“ wird die Route neu berechnet – so kannst du an einer bekannten Strecke testen.</div>
+  <div class="feld">Spielstraßen meiden<input id="eSpiel" type="checkbox"></div>
+  <div class="erkl">Valhalla meidet verkehrsberuhigte Bereiche dann so weit wie möglich. Liegt das Ziel nur über eine Spielstraße erreichbar, wird sie trotzdem genommen.</div>
   <div class="feld">Genau berechnen<input id="eGenau" type="checkbox"></div>
   <div class="erkl">Valhalla bleibt sonst auf langen Strecken möglichst auf großen Straßen und prüft Nebenwege nur nahe Start und Ziel. An = alle Straßen gleich prüfen (langsamer; der Server kann es bei sehr langen Strecken ablehnen).</div>
   <div class="feld">Aufschlag pro Abbiegen (s)<input id="eAbbiegen" type="number" step="1" min="0" inputmode="numeric"></div>
@@ -294,7 +296,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 'use strict';
 /* ---------- Einstellungen ---------- */
 const STANDARD = {profil:'bus', laenge:13, breite:2.55, hoehe:3.75, gewicht:12, speed:98, hgv:true,
-  achslast:'', achsen:'', vergleich:true, alleAlt:true, genau:false, abbiegen:5, autobahn:0.5, strecke:0.3, ton:true, nordenOben:false, nacht:'auto', t100:true, ttKey:'', server:'https://valhalla1.openstreetmap.de'};
+  achslast:'', achsen:'', vergleich:true, alleAlt:true, genau:false, spiel:true, abbiegen:5, autobahn:0.5, strecke:0.3, ton:true, nordenOben:false, nacht:'auto', t100:true, ttKey:'', server:'https://valhalla1.openstreetmap.de'};
 function laden(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
 function speichern(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 let E = Object.assign({}, STANDARD, laden('busnavi_einst', {}));
@@ -575,13 +577,14 @@ function kodiere(pts){
 async function ladeStreckenInfo(r){
   try{
     const d = await anServer(Object.assign({encoded_polyline:kodiere(r.form), shape_match:'walk_or_snap',
-      filters:{attributes:['edge.speed_limit', 'edge.road_class', 'edge.names', 'edge.begin_shape_index', 'edge.end_shape_index', 'shape'], action:'include'}},
+      filters:{attributes:['edge.speed_limit', 'edge.road_class', 'edge.use', 'edge.names', 'edge.begin_shape_index', 'edge.end_shape_index', 'shape'], action:'include'}},
       costing(E.profil)), 'trace_attributes');
     if(route !== r || !Array.isArray(d.edges)) return;
     let kum = r.kum;
     if(d.shape){ const f = dekodiere(d.shape); kum = [0]; for(let i = 1; i < f.length; i++) kum.push(kum[i-1] + dist(f[i-1], f[i])); }
     const k = i => kum[Math.min(Math.max(i | 0, 0), kum.length - 1)];
-    r.abschnitte = d.edges.map(e => ({von:k(e.begin_shape_index), bis:k(e.end_shape_index), tempo:+e.speed_limit || 0, klasse:e.road_class || '', namen:e.names || []}));
+    r.abschnitte = d.edges.map(e => ({von:k(e.begin_shape_index), bis:k(e.end_shape_index), tempo:+e.speed_limit || 0, klasse:e.road_class || '', nutzung:e.use || '', namen:e.names || []}));
+    if(!navAktiv && route === r) zeigeErgebnis();   // Hinweise zu Spielstraßen / Tempo 30 nachtragen
   }catch(e){ /* ohne Zusatzinfos weiterfahren */ }
 }
 function abschnittBei(e){
@@ -597,6 +600,7 @@ function costing(profil){
   if(+E.abbiegen !== 5) o.maneuver_penalty = +E.abbiegen;
   if(+E.autobahn !== 0.5) o.use_highways = +E.autobahn;
   if(+E.strecke !== 0) o.use_distance = +E.strecke;
+  if(E.spiel) o.use_living_streets = 0;   // Spielstraßen so weit wie möglich meiden (Valhalla: 0 = meiden, Bus-Standard 0,1)
   if(profil === 'truck'){
     if(E.hgv) o.hgv_no_access_penalty = 30;   // < 43200 erlaubt Straßen mit Lkw-Verbot (mit kleiner Strafzeit)
     if(E.achslast !== '' && +E.achslast) o.axle_load = +E.achslast;
@@ -823,6 +827,13 @@ function zeigeErgebnis(){
   const s = route.trip.summary;
   if(s.has_toll) h.push('Route enthält mautpflichtige Abschnitte.');
   if(s.has_ferry) h.push('Route enthält eine Fähre.');
+  if(route.abschnitte){
+    const summe = f => route.abschnitte.filter(f).reduce((x, a) => x + (a.bis - a.von), 0);
+    const spiel = summe(a => /living/.test(a.nutzung));
+    const t30 = summe(a => a.tempo > 0 && a.tempo <= 30);
+    if(spiel > 0) h.push(`Route führt ${fmtKm(spiel / 1000)} durch Spielstraßen.`);
+    if(t30 >= 300) h.push(`Davon ${fmtKm(t30 / 1000)} mit Tempo 30 oder weniger.`);
+  }
   if(s.has_highway === false && route.km > 80) h.push('Keine Autobahn auf der Route.');
   $('sumHinweis').innerHTML = h.map(x => `<div class="hinweis">${x}</div>`).join('');
   zeigeVerkehrListe();
@@ -1601,7 +1612,7 @@ $('favDatei').onchange = async e => {
 
 /* ---------- Einstellungsdialog ---------- */
 const eFelder = {profil:'eProfil', laenge:'eLaenge', breite:'eBreite', hoehe:'eHoehe', gewicht:'eGewicht', speed:'eSpeed',
-  hgv:'eHgv', achslast:'eAchslast', achsen:'eAchsen', vergleich:'eVergleich', alleAlt:'eAlleAlt', genau:'eGenau', abbiegen:'eAbbiegen', autobahn:'eAutobahn', strecke:'eStrecke', ton:'eTon', nacht:'eNacht', t100:'eT100', ttKey:'eTtKey', server:'eServer'};
+  hgv:'eHgv', achslast:'eAchslast', achsen:'eAchsen', vergleich:'eVergleich', alleAlt:'eAlleAlt', genau:'eGenau', spiel:'eSpiel', abbiegen:'eAbbiegen', autobahn:'eAutobahn', strecke:'eStrecke', ton:'eTon', nacht:'eNacht', t100:'eT100', ttKey:'eTtKey', server:'eServer'};
 function fuelleDialog(w){ for(const [k, id] of Object.entries(eFelder)){ const el = $(id); if(el.type === 'checkbox') el.checked = !!w[k]; else el.value = w[k]; } }
 const zeigeRegler = () => { $('eAutobahnW').textContent = String($('eAutobahn').value).replace('.', ','); $('eStreckeW').textContent = String($('eStrecke').value).replace('.', ','); };
 $('eAutobahn').oninput = zeigeRegler; $('eStrecke').oninput = zeigeRegler;
