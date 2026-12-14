@@ -579,6 +579,7 @@ function kodiere(pts){
    Bereits umfahrene Sperrungen bleiben dabei gesperrt. */
 async function spielstrassenMeiden(r){
   if(!E.spiel || r.spielGeprueft || !r.abschnitte || navAktiv || (r.spielTiefe || 0) >= 2) return;
+  if(VK.laeuft) return;   // erst Verkehr/Sperrungen abwarten – verkehrPlanung ruft danach erneut auf
   r.spielGeprueft = true;
   const ges = r.kum[r.kum.length - 1];
   const teile = r.abschnitte.filter(a => /living/.test(a.nutzung) && a.von > 150 && a.bis < ges - 150 && a.bis - a.von > 20);
@@ -589,7 +590,9 @@ async function spielstrassenMeiden(r){
     pts.push(punktBeiRoute(r, a.bis - 10));
     for(let i = 1; i < pts.length; i++) polys.push(kasten([pts[i-1], pts[i]], 12));
   }
-  for(const m of (VK.gemieden || [])) polys.push(...sperrPolygone(m, 15));
+  // Sperrungen/schwere Meldungen weiter meiden: bereits umfahrene und alle, die auf dieser Route liegen
+  const sperren = [...(VK.gemieden || []), ...aufRouteFiltern(r, VK.roh || []).filter(lohntUmfahrung)];
+  for(const m of sperren) polys.push(...sperrPolygone(m, 15));
   try{
     const anf = anfrage(orteListe(), E.profil); anf.exclude_polygons = polys;
     const trip = await valhalla(anf);
@@ -1479,7 +1482,7 @@ async function verkehrPlanung(r){
     }
   }catch(e){ VK.fehler = e.message; }
   VK.laeuft = false;
-  if(!navAktiv && route) zeigeErgebnis();
+  if(!navAktiv && route){ zeigeErgebnis(); spielstrassenMeiden(route); }   // jetzt (nach den Sperrungen) Spielstraßen prüfen
 }
 // Während der Fahrt: alle 5 min die nächsten 60 km abfragen
 async function verkehrAbfrage(){
