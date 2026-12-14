@@ -582,7 +582,7 @@ async function spielstrassenMeiden(r){
   r.spielGeprueft = true;
   const ges = r.kum[r.kum.length - 1];
   const teile = r.abschnitte.filter(a => /living/.test(a.nutzung) && a.von > 150 && a.bis < ges - 150 && a.bis - a.von > 20);
-  if(!teile.length) return;
+  if(!teile.length){ r.spielInfo = 'Nur direkt an Start/Ziel – nicht umfahrbar.'; if(route === r) zeigeErgebnis(); return; }
   const polys = (r.spielPolys || []).slice();   // in Runde 2 bleiben die Spielstraßen aus Runde 1 gesperrt
   for(const a of teile){
     const pts = []; for(let e = a.von + 10; e < a.bis - 10; e += 40) pts.push(punktBeiRoute(r, e));
@@ -599,7 +599,7 @@ async function spielstrassenMeiden(r){
     setzeLinie('route', route.form); setzeLinie('alt', altRoutes.map(x => x.form));
     verkehrNeuFiltern(); zeigeErgebnis(); ladeStreckenInfo(route);
     status('Spielstraße umfahren', 2000);
-  }catch(e){ /* nicht vermeidbar: Hinweis bleibt stehen */ }
+  }catch(e){ r.spielInfo = 'Umfahrung nicht möglich: ' + e.message; if(route === r && !navAktiv) zeigeErgebnis(); }
 }
 async function ladeStreckenInfo(r){
   try{
@@ -859,7 +859,11 @@ function zeigeErgebnis(){
     const summe = f => route.abschnitte.filter(f).reduce((x, a) => x + (a.bis - a.von), 0);
     const spiel = summe(a => /living/.test(a.nutzung));
     const t30 = summe(a => a.tempo > 0 && a.tempo <= 30);
-    if(spiel > 0) h.push(`Route führt ${fmtKm(spiel / 1000)} durch Spielstraßen.`);
+    if(spiel > 0){
+      const ges = route.kum[route.kum.length - 1];
+      const wo = route.abschnitte.filter(a => /living/.test(a.nutzung)).map(a => `km ${dez((a.von / 1000).toFixed(1))}–${dez((a.bis / 1000).toFixed(1))}${a.namen.length ? ' (' + a.namen.join(', ') + ')' : ''}${a.von <= 150 || a.bis >= ges - 150 ? ' – direkt an Start/Ziel' : ''}`).join('; ');
+      h.push(`Route führt ${fmtKm(spiel / 1000)} durch Spielstraßen: ${wo}.${route.spielInfo ? ' ' + route.spielInfo : ''}`);
+    }
     if(t30 >= 300) h.push(`Davon ${fmtKm(t30 / 1000)} mit Tempo 30 oder weniger.`);
   }
   if(s.has_highway === false && route.km > 80) h.push('Keine Autobahn auf der Route.');
