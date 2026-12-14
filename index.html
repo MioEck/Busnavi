@@ -17,7 +17,6 @@ html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Ro
 #map{position:fixed;inset:0;z-index:0}
 #map.nav .maplibregl-ctrl-bottom-right{display:none}
 .pin{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;cursor:grab}
-#btnZentrieren.aus{background:#ffd000;color:#1b1f24;box-shadow:0 0 0 3px #fff,0 6px 18px rgba(16,60,40,.3)}
 .stelle{width:22px;height:22px;border-radius:50%;border:3px solid #b54708;background:#fff}
 .panel{position:fixed;left:8px;right:8px;z-index:1000;background:var(--panel);color:var(--fg);border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.18)}
 #planer{top:calc(8px + env(safe-area-inset-top));padding:10px}
@@ -48,40 +47,68 @@ button:disabled{opacity:.5}
 .man .d{color:var(--grau);white-space:nowrap;margin-left:auto}
 .hinweis{background:#fff6ed;color:var(--warn);border-radius:8px;padding:6px 8px;font-size:13px;margin-top:6px}
 #nav{display:none}
-#navOben{top:calc(8px + env(safe-area-inset-top));display:flex;gap:10px;align-items:stretch;background:transparent;box-shadow:none}
-#navKachel{width:92px;flex:none;border-radius:22px;background:var(--blau);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 4px;
-  box-shadow:0 10px 30px rgba(16,60,40,.3),0 0 18px rgba(125,255,90,.35)}
-#navPfeil{color:var(--neon);--nrfarbe:#123d2a;filter:drop-shadow(0 0 5px rgba(125,255,90,.9))}
-#navPfeil svg{width:56px;height:56px;display:block}
-#navDist{font-size:21px;font-weight:800;color:#fff;line-height:1.1;text-align:center}
-#navKarte{flex:1;min-width:0;background:var(--panel);border-radius:22px;padding:12px 14px;box-shadow:0 10px 30px rgba(16,60,40,.2);display:flex;flex-direction:column;gap:8px}
-#navText{font-size:18px;font-weight:700;line-height:1.25;color:inherit}
+/* ---- Fahransicht (Muster E): schwebend, neutral ---- */
+#nav{--g:#1f2933;--g2:#52606d;--hell:#f1f3f5;--nb:#fff;--nt:#1f2933}
+body.nacht #nav{--nb:#1f2933;--nt:#fff;--hell:#2a3642;--g2:#a9b4bf}
+#navOben{position:fixed;z-index:1000;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:center;gap:8px}
+#navPille{align-self:stretch;background:#1f2933;color:#fff;border-radius:36px;padding:8px 18px 8px 8px;display:flex;align-items:center;gap:12px;box-shadow:0 10px 26px rgba(0,0,0,.28)}
+#navKachel{width:64px;height:64px;flex:none;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center}
+#navPfeil{color:#1f2933;--nrfarbe:#fff}
+#navPfeil svg{width:46px;height:46px;display:block}
+#navKarte{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;padding:4px 0}
+#navDist{font-size:32px;font-weight:800;line-height:1}
+#navText{font-size:17px;font-weight:600;line-height:1.25;color:#d9dee3}
+#navText .ziele{color:#fff}
+#navDanach{font-size:13px;color:#a9b4bf}
+#navSpuren{display:none;gap:4px;background:var(--nb);border-radius:12px;padding:5px;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.spur{width:36px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--hell);color:var(--g2);opacity:.55}
+.spur.aktiv{opacity:1;background:var(--nt);color:var(--nb)}
+.spur svg{width:24px;height:24px}
+#navUnten{position:fixed;z-index:1000;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+#navMitte{display:flex;align-items:center;gap:8px}
+#navStrBox{flex:1;min-width:0;display:flex;justify-content:center}
+#navStrasse{max-width:100%;background:rgba(31,41,51,.9);color:#fff;border-radius:20px;padding:7px 16px;font-weight:700;font-size:15px;display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden}
+#nav .rund{background:var(--nb);color:var(--nt);box-shadow:0 4px 12px rgba(0,0,0,.22)}
+#btnZentrieren{visibility:hidden}
+#btnZentrieren.aus{visibility:visible;background:#ffd000;color:#1b1f24}
+#navLeiste{background:var(--nb);color:var(--nt);border-radius:26px;box-shadow:0 8px 22px rgba(0,0,0,.22);padding:12px 18px;display:flex;align-items:center;gap:14px}
+#limit{width:66px;height:66px;flex:none;border-radius:50%;box-sizing:border-box;background:#fff;color:#111;border:7px solid #d92d20;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:26px;line-height:1}
+#limit small{font-size:9px;font-weight:700;margin-top:1px}
+#tempo{display:flex;flex-direction:column;line-height:1;font-weight:800;border-radius:14px;padding:4px 6px}
+#tempo span{font-size:44px;letter-spacing:-1px}
+#tempo small{font-size:13px;font-weight:600;color:var(--g2);margin-top:2px}
+#tempo.zuSchnell{background:#b42318;color:#fff}
+#tempo.zuSchnell small{color:#fff}
+#navTrenner{width:1px;align-self:stretch;background:var(--hell);margin:0 2px}
+#navZielBox{flex:1;min-width:0;text-align:right;line-height:1}
+.navKlein{font-size:12px;font-weight:700;color:var(--g2);letter-spacing:.5px}
+#navAnkunft{font-size:44px;font-weight:800;letter-spacing:-1px;margin:3px 0}
+#navRestZeile{font-size:14px;font-weight:600;color:var(--g2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#navMenue{position:fixed;inset:0;z-index:1200;background:rgba(15,20,25,.45);display:flex;align-items:flex-end}
+#navMenue[hidden]{display:none}
+#navMenueBlatt{width:100%;background:var(--nb);color:var(--nt);border-radius:28px 28px 0 0;padding:12px 16px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:14px}
+#navMenueBlatt .griff{align-self:center;width:44px;height:5px;border-radius:3px;background:#cfd5db}
+#navMenueBlatt .kopfM{display:flex;align-items:center;justify-content:space-between}
+#navMenueBlatt h2{margin:0;font-size:22px;font-weight:800}
+#navMenueBlatt .kopfM .rund{background:var(--hell);box-shadow:none;width:48px;height:48px}
+.kacheln{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kachel{height:96px;border-radius:18px;border:0;background:var(--hell);color:var(--nt);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:14px;padding:4px}
+.kachel .ki svg{width:28px;height:28px;display:block}
+.kachel .kt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.kachel.an{background:var(--nt);color:var(--nb)}
+.kachel.rot{background:#b42318;color:#fff}
 /* Anweisung im Look deutscher Wegweiser: Autobahn blau, außerorts gelb, innerorts weiß */
-#navKarte.sblau{background:#1a5aa8;color:#fff;box-shadow:inset 0 0 0 3px #fff,0 10px 30px rgba(16,60,40,.25)}
-#navKarte.sgelb{background:#ffd400;color:#111;box-shadow:inset 0 0 0 3px #111,0 10px 30px rgba(16,60,40,.25)}
-#navKarte.sweiss{background:#fff;color:#111;box-shadow:inset 0 0 0 3px #111,0 10px 30px rgba(16,60,40,.25)}
-#navKarte.sblau #navDanach,#navKarte.sgelb #navDanach,#navKarte.sweiss #navDanach{color:inherit;opacity:.8}
-#navKarte.sblau .spur,#navKarte.sgelb .spur,#navKarte.sweiss .spur{background:rgba(0,0,0,.14);color:inherit}
-#navKarte.sblau .spur.aktiv,#navKarte.sgelb .spur.aktiv,#navKarte.sweiss .spur.aktiv{background:#123d2a;color:var(--neon)}
 .ziele{display:flex;flex-direction:column;gap:2px;font-size:21px;font-weight:800;line-height:1.15}
-#navKarte.sblau .schild.a{box-shadow:0 0 0 2px #fff}
-#navKarte.sgelb .schild.b,#navKarte.sweiss .schild.b{box-shadow:0 0 0 2px #111}
 .ausf{display:inline-flex;align-items:center;gap:4px;background:#fff;color:#1a5aa8;border-radius:5px;padding:2px 7px;font-weight:800;font-size:14px}
 .klein-anw{font-size:14px;font-weight:600;opacity:.85}
 #navSchild{display:none;gap:6px;flex-wrap:wrap}
 .schild{font-weight:800;font-size:13px;border-radius:6px;padding:3px 8px}
 .schild.b{background:#ffd000;color:#1d1700}.schild.a{background:#1a62c7;color:#fff}
-#navSpuren{display:none;gap:5px;flex-wrap:wrap}
-.spur{width:36px;height:38px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--knopf);color:var(--text2);opacity:.55;border:2px solid transparent}
-.spur.aktiv{opacity:1;background:var(--blau);border-color:var(--neon);color:var(--neon);box-shadow:0 0 10px rgba(125,255,90,.45)}
-.spur svg{width:28px;height:28px}
 .man .pf{flex:none;width:28px;height:28px;color:var(--blau2)}
-#navDanach{font-size:13px;color:var(--text2)}
 #navDanach:empty{display:none}
-#navUnten{bottom:calc(8px + env(safe-area-inset-bottom));background:transparent;box-shadow:none;display:flex;flex-direction:column;gap:8px}
-#navKnoepfe{display:flex;gap:8px}
 .rund.knopfNav{color:var(--fg)}
 body.nacht .rund{color:var(--neon)}
+body.nacht #nav .rund{color:var(--nt)}
 #btnLicht2 svg{width:20px;height:20px;display:block}
 #sumAlt{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 .altZeile{display:flex;align-items:center;gap:10px;background:var(--knopf);border-radius:12px;padding:8px 10px;cursor:pointer}
@@ -97,25 +124,11 @@ body.nacht #navVerkehr{background:#3a1d0b;color:#ffd6ae}
 #navAngebot{background:var(--panel);border:2px solid #f79009;border-radius:16px;padding:10px 12px;box-shadow:0 6px 18px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:8px}
 #navAngebot .t{font-weight:700;font-size:15px}
 #navAngebot .reihe button{flex:1}
-#navStrasse{align-self:center;max-width:100%;box-sizing:border-box;background:var(--panel);border-radius:14px;padding:8px 14px;font-weight:700;font-size:16px;box-shadow:0 6px 18px rgba(16,60,40,.22);display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden}
 #navStrasse span.n{overflow:hidden;text-overflow:ellipsis}
 #navStrasse:empty{display:none}
-#navMitte{display:flex;align-items:flex-end;gap:8px}
-#tempoBox{display:flex;gap:6px;align-items:center;margin-right:auto}
-#tempo,#limit{width:58px;height:58px;border-radius:50%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:22px;line-height:1}
-#tempo{background:var(--panel);color:var(--fg);box-shadow:0 6px 18px rgba(16,60,40,.22)}
-#tempo small,#limit small{font-size:9px;font-weight:600;margin-top:2px;letter-spacing:.5px}
-#tempo.zuSchnell{background:#b42318;color:#fff}
-#limit{background:#fff;color:#111;border:6px solid #d92d20;box-shadow:0 6px 18px rgba(0,0,0,.2)}
 #limit[hidden]{display:none}
 .rund{width:52px;height:52px;border-radius:50%;background:var(--panel);box-shadow:0 6px 18px rgba(16,60,40,.22);display:flex;align-items:center;justify-content:center;padding:0;color:var(--blau)}
 .rund svg{width:24px;height:24px}
-#navLeiste{background:var(--panel);border-radius:22px;box-shadow:0 10px 30px rgba(16,60,40,.2);padding:12px 12px 12px 18px;display:flex;align-items:center;gap:12px}
-#navAnkunft{font-size:30px;font-weight:800;line-height:1.05;color:var(--blau2)}
-.navKlein{font-size:12px;color:var(--text2);letter-spacing:1px}
-#navTrenner{width:1px;align-self:stretch;background:var(--linie)}
-#navRest{font-size:18px;font-weight:700}
-#btnStopNav{height:46px;border-radius:16px;background:#b42318;color:#fff;font-weight:800;padding:0 16px}
 body:has(#nav[style*="block"]) #status{bottom:50%}
 #status{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(70px + env(safe-area-inset-bottom));z-index:1100;background:#1b1f24;color:#fff;padding:8px 14px;border-radius:20px;font-size:14px;display:none;max-width:90vw;text-align:center}
 dialog{background:var(--panel);color:var(--fg);border:0;border-radius:14px;padding:0;width:min(440px,94vw);max-height:90vh}
@@ -187,39 +200,61 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 
 <!-- Navigation -->
 <div id="nav">
-  <div id="navOben" class="panel">
-    <div id="navKachel"><div id="navPfeil"></div><div id="navDist">–</div></div>
-    <div id="navKarte">
-      <div id="navText">Warte auf GPS …</div>
-      <div id="navSchild"></div>
-      <div id="navSpuren"></div>
-      <div id="navVerkehr"></div>
-      <div id="navDanach"></div>
+  <div id="navOben">
+    <div id="navPille">
+      <div id="navKachel"><div id="navPfeil"></div></div>
+      <div id="navKarte">
+        <div id="navDist">–</div>
+        <div id="navText">Warte auf GPS …</div>
+        <div id="navSchild"></div>
+        <div id="navVerkehr"></div>
+        <div id="navDanach"></div>
+      </div>
     </div>
+    <div id="navSpuren"></div>
   </div>
-  <div id="navUnten" class="panel">
+  <div id="navUnten">
     <div id="navAngebot"></div>
-    <div id="navStrasse"></div>
     <div id="navMitte">
-    <div id="tempoBox">
-      <div id="tempo" aria-label="Aktuelle Geschwindigkeit"><span id="tempoZahl">–</span><small>km/h</small></div>
-      <div id="limit" hidden aria-label="Erlaubte Geschwindigkeit"><span id="limitZahl"></span><small id="limitBus"></small></div>
-    </div>
-    <div id="navKnoepfe">
-      <button class="rund" id="btnLicht" aria-label="Hell, dunkel oder automatisch"></button>
-      <button class="rund" id="btnTon" aria-label="Ton"></button>
-      <button class="rund" id="btnNorden" aria-label="Fahrtrichtung oder Norden oben"></button>
       <button class="rund" id="btnZentrieren" aria-label="Zurück zur Fahrt"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg></button>
-    </div>
+      <div id="navStrBox"><div id="navStrasse"></div></div>
+      <button class="rund" id="btnMenue" aria-label="Menü"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7 H20 M4 12 H20 M4 17 H20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
     </div>
     <div id="navLeiste">
-      <div><div id="navAnkunft">–</div><div class="navKlein">ANKUNFT</div></div>
+      <div id="limit" hidden aria-label="Erlaubte Geschwindigkeit"><span id="limitZahl"></span><small id="limitBus"></small></div>
+      <div id="tempo" aria-label="Aktuelle Geschwindigkeit"><span id="tempoZahl">–</span><small>km/h</small></div>
       <div id="navTrenner"></div>
-      <div style="flex:1;min-width:0"><div id="navRest">–</div><div class="navKlein" id="navKm" style="letter-spacing:0"></div></div>
-      <button id="btnStopNav">Beenden</button>
+      <div id="navZielBox">
+        <div class="navKlein">ANKUNFT</div>
+        <div id="navAnkunft">–</div>
+        <div id="navRestZeile"><span id="navRest">–</span> · <span id="navKm"></span></div>
+      </div>
+    </div>
+  </div>
+  <div id="navMenue" hidden>
+    <div id="navMenueBlatt" role="dialog" aria-label="Menü">
+      <div class="griff"></div>
+      <div class="kopfM"><h2>Menü</h2><button class="rund" id="btnMenueZu" aria-label="Menü schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div>
+      <div class="kacheln">
+      <button class="kachel" id="btnTon"><span class="ki"></span><span class="kt">Ton an</span></button>
+      <button class="kachel" id="btnLicht"><span class="ki"></span><span class="kt">Hell / Dunkel</span></button>
+      <button class="kachel" id="btnNorden"><span class="ki"></span><span class="kt">Fahrtrichtung</span></button>
+      <button class="kachel" id="mUebersicht"><span class="ki"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4 H10 M4 4 V10 M20 4 H14 M20 4 V10 M4 20 H10 M4 20 V14 M20 20 H14 M20 20 V14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="kt">Übersicht</span></button>
+      <button class="kachel" id="mListe"><span class="ki"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6 H19 M5 12 H19 M5 18 H13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="kt">Abbiegungen</span></button>
+      <button class="kachel" id="mVerkehr"><span class="ki"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L22 20 H2 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9 V14 M12 16.5 V17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="kt">Verkehr</span></button>
+      <button class="kachel" id="mNeuesZiel"><span class="ki"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 C12 21 5 14 5 9 A7 7 0 0 1 19 9 C19 14 12 21 12 21 Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="9" r="2.5" fill="currentColor"/></svg></span><span class="kt">Neues Ziel</span></button>
+      <button class="kachel" id="mEinst"><span class="ki"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2 V6 M12 18 V22 M2 12 H6 M18 12 H22 M4.9 4.9 L7.7 7.7 M16.3 16.3 L19.1 19.1 M4.9 19.1 L7.7 16.3 M16.3 7.7 L19.1 4.9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="kt">Einstellungen</span></button>
+      <button class="kachel rot" id="btnStopNav"><span class="ki"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span><span class="kt">Beenden</span></button>
+      </div>
     </div>
   </div>
 </div>
+
+<dialog id="dlgNavInfo"><div class="dlg">
+  <h2 id="navInfoTitel"></h2>
+  <div id="navInfoInhalt"></div>
+  <div class="reihe" style="margin-top:12px"><button class="haupt" id="btnNavInfoZu">Schließen</button></div>
+</div></dialog>
 
 <div id="status"></div>
 
@@ -444,7 +479,8 @@ function setzeKartenNacht(nacht){
 const ICON_AUTO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 A9 9 0 0 0 12 21 Z" fill="currentColor"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const ICON_SONNE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2 V4.5 M12 19.5 V22 M2 12 H4.5 M19.5 12 H22 M4.9 4.9 L6.7 6.7 M17.3 17.3 L19.1 19.1 M4.9 19.1 L6.7 17.3 M17.3 6.7 L19.1 4.9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const ICON_MOND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5 A8.5 8.5 0 1 1 9.5 4 A6.8 6.8 0 0 0 20 14.5 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
-function lichtKnopf(){ const i = E.nacht === 'an' ? ICON_MOND : E.nacht === 'aus' ? ICON_SONNE : ICON_AUTO; for(const id of ['btnLicht', 'btnLicht2']){ const b = $(id); if(b) b.innerHTML = i; } }
+function lichtKnopf(){ const i = E.nacht === 'an' ? ICON_MOND : E.nacht === 'aus' ? ICON_SONNE : ICON_AUTO; const b2 = $('btnLicht2'); if(b2) b2.innerHTML = i;
+  kachelSetzen('btnLicht', i, E.nacht === 'an' ? 'Licht: Dunkel' : E.nacht === 'aus' ? 'Licht: Hell' : 'Licht: Auto', false); }
 // Umschalten: Automatisch -> Hell -> Dunkel -> Automatisch
 function lichtWechsel(){
   E.nacht = E.nacht === 'auto' ? 'aus' : E.nacht === 'aus' ? 'an' : 'auto';
@@ -1007,7 +1043,7 @@ function zeigeAnweisung(n){
   if(/motorway/.test(kl(vor)) || /motorway/.test(kl(nach)) || refs.some(r => r[0] === 'A') || nummer.length) stil = 'sblau';
   else if(/residential|service|unclassified|living/.test(kl(nach))) stil = 'sweiss';
   if(n.type === 4 || n.type === 5 || n.type === 6) stil = 'sweiss';
-  const k = $('navKarte'); k.classList.remove('sblau', 'sgelb', 'sweiss'); k.classList.add(stil);
+  
   const ziele = richtung.length ? richtung : ausfName;
   if(ziele.length || nummer.length){
     // Wegweiser: Ausfahrtnummer, Straßennummern, Ziele groß
@@ -1075,15 +1111,39 @@ let navAktiv = false, watchId = null, posMarker = null, folgen = true, wakeLock 
 let angesagt = {}, abseitsZaehler = 0, letzteNeuberechnung = 0, letztePos = null;
 
 $('btnStartNav').onclick = startNav;
-$('btnStopNav').onclick = stopNav;
+$('btnStopNav').onclick = () => { menueZu(); stopNav(); };
+/* Menü während der Fahrt (Kachelblatt) */
+function menueAuf(){ tonKnopf(); nordKnopf(); lichtKnopf(); $('navMenue').hidden = false; }
+function menueZu(){ $('navMenue').hidden = true; }
+$('btnMenue').onclick = menueAuf;
+$('btnMenueZu').onclick = menueZu;
+$('navMenue').addEventListener('click', e => { if(e.target.id === 'navMenue') menueZu(); });
+function navInfo(titel, html){ $('navInfoTitel').textContent = titel; $('navInfoInhalt').innerHTML = html; $('dlgNavInfo').showModal(); }
+$('btnNavInfoZu').onclick = () => $('dlgNavInfo').close();
+$('mUebersicht').onclick = () => {
+  menueZu(); if(!routenKoord) return;
+  manuell(); clearTimeout(rueckTimer); rueckTimer = setTimeout(wiederFolgen, 20000);
+  const b = new maplibregl.LngLatBounds(); for(const p of routenKoord) b.extend([p[1], p[0]]);
+  map.jumpTo({padding:{top:0, bottom:0, left:0, right:0}});
+  map.fitBounds(b, {padding:{top:($('navOben').offsetHeight || 0) + 30, bottom:($('navUnten').offsetHeight || 0) + 30, left:30, right:30}, bearing:0, pitch:0, duration:600});
+};
+$('mListe').onclick = () => { menueZu(); navInfo('Abbiegungen', $('manoever').innerHTML || '<div class="klein-t">Keine Abbiegungen.</div>'); };
+$('mVerkehr').onclick = () => {
+  menueZu();
+  if(!E.ttKey) return navInfo('Verkehr', '<div class="klein-t">Kein TomTom-Schlüssel eingetragen (⚙ Einstellungen).</div>');
+  zeigeVerkehrListe(); navInfo('Verkehr', $('sumVerkehr').innerHTML || '<div class="klein-t">Keine Meldungen.</div>');
+};
+$('mNeuesZiel').onclick = () => { menueZu(); stopNav(); setTimeout(() => $('inZiel').focus(), 50); };
+$('mEinst').onclick = () => { menueZu(); $('btnEinst').click(); };
 $('btnZentrieren').onclick = () => wiederFolgen();
 $('btnNorden').onclick = () => { E.nordenOben = !E.nordenOben; speichern('busnavi_einst', E); nordKnopf(); };
 const ICON_TON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9 H8 L13 5 V19 L8 15 H4 Z M16 9 Q19 12 16 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 const ICON_STUMM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9 H8 L13 5 V19 L8 15 H4 Z M16 9 L21 15 M21 9 L16 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 const ICON_FAHRT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L18 20 L12 16 L6 20 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 const ICON_NORD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20 V4 L17 20 V4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg>';
-const tonKnopf = () => { $('btnTon').innerHTML = E.ton ? ICON_TON : ICON_STUMM; };
-const nordKnopf = () => { $('btnNorden').innerHTML = E.nordenOben ? ICON_NORD : ICON_FAHRT; $('btnNorden').title = E.nordenOben ? 'Norden oben' : 'Fahrtrichtung oben'; };
+function kachelSetzen(id, icon, text, an){ const b = $(id); if(!b) return; b.querySelector('.ki').innerHTML = icon; b.querySelector('.kt').textContent = text; b.classList.toggle('an', !!an); }
+const tonKnopf = () => kachelSetzen('btnTon', E.ton ? ICON_TON : ICON_STUMM, E.ton ? 'Ton an' : 'Ton aus', E.ton);
+const nordKnopf = () => kachelSetzen('btnNorden', E.nordenOben ? ICON_NORD : ICON_FAHRT, E.nordenOben ? 'Norden oben' : 'Fahrtrichtung', false);
 
 /* Karte in Fahrtrichtung: die Vektorkarte dreht sich, Beschriftungen bleiben lesbar */
 let letzteRichtung = 0;
@@ -1187,7 +1247,7 @@ async function startNav(){
   merkeZiel(); setzeLinie('alt', null); altRoutes = [];
   Object.assign(A, {padding:null, start:false, fix:null, letzt:0, zoom:17.6, neigung:45, uebergangBis:0, routeNeu:false, naechstB:Infinity});
   $('btnZentrieren').classList.remove('aus');
-  if(!posMarker) posMarker = new maplibregl.Marker({element:elMarker('<svg class="pos-icon" viewBox="0 0 34 34" style="width:68px;height:68px;overflow:visible"><circle cx="17" cy="17" r="17" fill="#6dff8f" opacity=".3"/><circle cx="17" cy="17" r="12.5" fill="#123d2a" stroke="#fff" stroke-width="2.5"/><path d="M17 8 L23.5 24 L17 20 L10.5 24 Z" fill="#7dff5a" style="filter:drop-shadow(0 0 3px #7dff5a)"/></svg>'),
+  if(!posMarker) posMarker = new maplibregl.Marker({element:elMarker('<svg class="pos-icon" viewBox="0 0 34 34" style="width:68px;height:68px;overflow:visible"><circle cx="17" cy="17" r="17" fill="#1f2933" opacity=".15"/><circle cx="17" cy="17" r="12.5" fill="#1f2933" stroke="#fff" stroke-width="2.5"/><path d="M17 8 L23.5 24 L17 20 L10.5 24 Z" fill="#fff"/></svg>'),
     rotationAlignment:'map'}).setLngLat(map.getCenter()).addTo(map);
   cancelAnimationFrame(A.raf); A.raf = requestAnimationFrame(bild);
   verkehrStarten();
