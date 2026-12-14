@@ -263,7 +263,9 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   <h2 style="margin-top:16px">Routenwahl feinstellen</h2>
   <div class="erkl" style="margin:0 0 8px">Valhalla wählt die Route mit den geringsten „Kosten“: Fahrzeit plus Aufschläge. Nach „Speichern“ wird die Route neu berechnet – so kannst du an einer bekannten Strecke testen.</div>
   <div class="feld">Spielstraßen meiden<input id="eSpiel" type="checkbox"></div>
-  <div class="erkl">Valhalla meidet verkehrsberuhigte Bereiche dann so weit wie möglich. Liegt das Ziel nur über eine Spielstraße erreichbar, wird sie trotzdem genommen.</div>
+  <div class="erkl">Spielstraßen und Abschnitte mit Schrittgeschwindigkeit werden gesperrt und umfahren – außer direkt an Start und Ziel.</div>
+  <div class="feld">Tempo-30-Strecken meiden<input id="eT30" type="checkbox"></div>
+  <div class="erkl">Tempo-30-Abschnitte ab 100 m werden – außer direkt an Start und Ziel – gesperrt und umfahren. Kann zu Umwegen führen.</div>
   <div class="feld">Genau berechnen<input id="eGenau" type="checkbox"></div>
   <div class="erkl">Valhalla bleibt sonst auf langen Strecken möglichst auf großen Straßen und prüft Nebenwege nur nahe Start und Ziel. An = alle Straßen gleich prüfen (langsamer; der Server kann es bei sehr langen Strecken ablehnen).</div>
   <div class="feld">Aufschlag pro Abbiegen (s)<input id="eAbbiegen" type="number" step="1" min="0" inputmode="numeric"></div>
@@ -296,7 +298,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 'use strict';
 /* ---------- Einstellungen ---------- */
 const STANDARD = {profil:'bus', laenge:13, breite:2.55, hoehe:3.75, gewicht:12, speed:98, hgv:true,
-  achslast:'', achsen:'', vergleich:true, alleAlt:true, genau:false, spiel:true, abbiegen:5, autobahn:0.5, strecke:0.3, ton:true, nordenOben:false, nacht:'auto', t100:true, ttKey:'', server:'https://valhalla1.openstreetmap.de'};
+  achslast:'', achsen:'', vergleich:true, alleAlt:true, genau:false, spiel:true, t30meiden:false, abbiegen:5, autobahn:0.5, strecke:0.3, ton:true, nordenOben:false, nacht:'auto', t100:true, ttKey:'', server:'https://valhalla1.openstreetmap.de'};
 function laden(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
 function speichern(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 let E = Object.assign({}, STANDARD, laden('busnavi_einst', {}));
@@ -577,12 +579,15 @@ function kodiere(pts){
 /* Spielstraßen komplett meiden: Valhalla nimmt sie trotz use_living_streets=0 manchmal.
    Liegt eine Spielstraße mitten auf der Route (nicht direkt an Start/Ziel), wird sie gesperrt und neu gerechnet.
    Bereits umfahrene Sperrungen bleiben dabei gesperrt. */
+// Spielstraße = Valhalla "living_street" ODER Schrittgeschwindigkeit (in OSM oft als Tempo ≤ 10 / "walk" eingetragen)
+const istSpiel = a => /living/.test(a.nutzung) || (a.tempo > 0 && a.tempo <= 10);
+const istT30 = a => a.tempo > 10 && a.tempo <= 30;
 async function spielstrassenMeiden(r){
-  if(!E.spiel || r.spielGeprueft || !r.abschnitte || navAktiv || (r.spielTiefe || 0) >= 2) return;
+  if(!(E.spiel || E.t30meiden) || r.spielGeprueft || !r.abschnitte || navAktiv || (r.spielTiefe || 0) >= 2) return;
   if(VK.laeuft) return;   // erst Verkehr/Sperrungen abwarten – verkehrPlanung ruft danach erneut auf
   r.spielGeprueft = true;
   const ges = r.kum[r.kum.length - 1];
-  const teile = r.abschnitte.filter(a => /living/.test(a.nutzung) && a.von > 150 && a.bis < ges - 150 && a.bis - a.von > 20);
+  const teile = r.abschnitte.filter(a => ((E.spiel && istSpiel(a)) || (E.t30meiden && istT30(a) && a.bis - a.von >= 100)) && a.von > 150 && a.bis < ges - 150 && a.bis - a.von > 20);
   if(!teile.length){ r.spielInfo = 'Nur direkt an Start/Ziel – nicht umfahrbar.'; if(route === r) zeigeErgebnis(); return; }
   const polys = (r.spielPolys || []).slice();   // in Runde 2 bleiben die Spielstraßen aus Runde 1 gesperrt
   for(const a of teile){
@@ -598,10 +603,10 @@ async function spielstrassenMeiden(r){
     const trip = await valhalla(anf);
     if(route !== r || navAktiv) return;
     const neu = baueRoute(trip); neu.label = r.label; neu.spielTiefe = (r.spielTiefe || 0) + 1; neu.spielPolys = polys;
-    r.label = 'Mit Spielstraße'; altRoutes.unshift(r); route = neu;
+    r.label = teile.some(istSpiel) ? 'Mit Spielstraße' : 'Mit Tempo-30-Strecke'; altRoutes.unshift(r); route = neu;
     setzeLinie('route', route.form); setzeLinie('alt', altRoutes.map(x => x.form));
     verkehrNeuFiltern(); zeigeErgebnis(); ladeStreckenInfo(route);
-    status('Spielstraße umfahren', 2000);
+    status(teile.some(istSpiel) ? 'Spielstraße umfahren' : 'Tempo-30-Strecke umfahren', 2000);
   }catch(e){ r.spielInfo = 'Umfahrung nicht möglich: ' + e.message; if(route === r && !navAktiv) zeigeErgebnis(); }
 }
 async function ladeStreckenInfo(r){
@@ -860,14 +865,14 @@ function zeigeErgebnis(){
   if(s.has_ferry) h.push('Route enthält eine Fähre.');
   if(route.abschnitte){
     const summe = f => route.abschnitte.filter(f).reduce((x, a) => x + (a.bis - a.von), 0);
-    const spiel = summe(a => /living/.test(a.nutzung));
-    const t30 = summe(a => a.tempo > 0 && a.tempo <= 30);
+    const spiel = summe(istSpiel);
+    const t30 = summe(istT30);
     if(spiel > 0){
       const ges = route.kum[route.kum.length - 1];
-      const wo = route.abschnitte.filter(a => /living/.test(a.nutzung)).map(a => `km ${dez((a.von / 1000).toFixed(1))}–${dez((a.bis / 1000).toFixed(1))}${a.namen.length ? ' (' + a.namen.join(', ') + ')' : ''}${a.von <= 150 || a.bis >= ges - 150 ? ' – direkt an Start/Ziel' : ''}`).join('; ');
+      const wo = route.abschnitte.filter(istSpiel).map(a => `km ${dez((a.von / 1000).toFixed(1))}–${dez((a.bis / 1000).toFixed(1))}${a.namen.length ? ' (' + a.namen.join(', ') + ')' : ''}${a.von <= 150 || a.bis >= ges - 150 ? ' – direkt an Start/Ziel' : ''}`).join('; ');
       h.push(`Route führt ${fmtKm(spiel / 1000)} durch Spielstraßen: ${wo}.${route.spielInfo ? ' ' + route.spielInfo : ''}`);
     }
-    if(t30 >= 300) h.push(`Davon ${fmtKm(t30 / 1000)} mit Tempo 30 oder weniger.`);
+    if(t30 >= 300) h.push(`Route hat ${fmtKm(t30 / 1000)} mit Tempo 30.`);
   }
   if(s.has_highway === false && route.km > 80) h.push('Keine Autobahn auf der Route.');
   $('sumHinweis').innerHTML = h.map(x => `<div class="hinweis">${x}</div>`).join('');
@@ -1661,7 +1666,7 @@ $('favDatei').onchange = async e => {
 
 /* ---------- Einstellungsdialog ---------- */
 const eFelder = {profil:'eProfil', laenge:'eLaenge', breite:'eBreite', hoehe:'eHoehe', gewicht:'eGewicht', speed:'eSpeed',
-  hgv:'eHgv', achslast:'eAchslast', achsen:'eAchsen', vergleich:'eVergleich', alleAlt:'eAlleAlt', genau:'eGenau', spiel:'eSpiel', abbiegen:'eAbbiegen', autobahn:'eAutobahn', strecke:'eStrecke', ton:'eTon', nacht:'eNacht', t100:'eT100', ttKey:'eTtKey', server:'eServer'};
+  hgv:'eHgv', achslast:'eAchslast', achsen:'eAchsen', vergleich:'eVergleich', alleAlt:'eAlleAlt', genau:'eGenau', spiel:'eSpiel', t30meiden:'eT30', abbiegen:'eAbbiegen', autobahn:'eAutobahn', strecke:'eStrecke', ton:'eTon', nacht:'eNacht', t100:'eT100', ttKey:'eTtKey', server:'eServer'};
 function fuelleDialog(w){ for(const [k, id] of Object.entries(eFelder)){ const el = $(id); if(el.type === 'checkbox') el.checked = !!w[k]; else el.value = w[k]; } }
 const zeigeRegler = () => { $('eAutobahnW').textContent = String($('eAutobahn').value).replace('.', ','); $('eStreckeW').textContent = String($('eStrecke').value).replace('.', ','); };
 $('eAutobahn').oninput = zeigeRegler; $('eStrecke').oninput = zeigeRegler;
