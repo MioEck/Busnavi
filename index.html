@@ -525,8 +525,9 @@ let aktPopup = null;
 function popupZu(){ if(aktPopup){ aktPopup.remove(); aktPopup = null; } }
 function popup(lat, lon, inhalt, opt){
   popupZu();
-  aktPopup = new maplibregl.Popup(Object.assign({maxWidth:'260px'}, opt || {})).setLngLat([lon, lat]);
+  aktPopup = new maplibregl.Popup(Object.assign({maxWidth:'260px', closeOnClick:false}, opt || {})).setLngLat([lon, lat]);
   if(typeof inhalt === 'string') aktPopup.setText(inhalt); else aktPopup.setDOMContent(inhalt);
+  const pp = aktPopup; pp.on('close', () => { if(aktPopup === pp) aktPopup = null; });
   aktPopup.addTo(map);
 }
 const zeige = (lat, lon, z) => map.jumpTo({center:[lon, lat], zoom:z});
@@ -630,29 +631,33 @@ map.on('click', 'extra', e => {
   const zeilen = [t.name || t.brand || '', karten && 'Karten: ' + karten, t.capacity && x.art === 'busP' && 'Plätze: ' + t.capacity,
     t.fee === 'yes' ? 'gebührenpflichtig' : t.fee === 'no' ? 'kostenlos' : '', t.maxstay && 'Höchstdauer: ' + t.maxstay, t.opening_hours && 'Geöffnet: ' + t.opening_hours, t.hgv === 'yes' && 'für Lkw/Busse geeignet'].filter(Boolean);
   div.innerHTML = `<b>${esc(titel)}</b>${zeilen.map(z => `<div>${esc(z)}</div>`).join('')}`;
-  if(!navAktiv){
-    const bz = document.createElement('button'); bz.textContent = 'Als Ziel';
-    bz.onclick = () => { setzePunkt('ziel', x.lat, x.lon, t.name || titel); popupZu(); zielAuto('ziel'); };
-    div.appendChild(bz);
-  }
+  if(!navAktiv) punktKnoepfe(div, x.lat, x.lon, t.name || t.brand || titel);
   popup(x.lat, x.lon, div);
 });
 
 /* Klick auf Karte: Punkt setzen */
-map.on('click', e => {
-  if(navAktiv || (e.originalEvent && e.originalEvent._altGeklickt)) return;
-  const {lat, lng} = e.lngLat;
-  const div = document.createElement('div');
+function punktKnoepfe(div, lat, lng, name){
   [['start','Als Start'],['via','Route über hier'],['ziel','Als Ziel']].forEach(([art, t]) => {
     const b = document.createElement('button'); b.textContent = t;
-    b.onclick = () => { setzePunkt(art, lat, lng, koordText(lat, lng)); popupZu(); zielAuto(art); };
+    b.onclick = () => { setzePunkt(art, lat, lng, name || koordText(lat, lng)); popupZu(); zielAuto(art); };
     div.appendChild(b);
   });
   const fb = document.createElement('button'); fb.textContent = '★ Als Favorit speichern';
-  fb.onclick = () => { popupZu(); favHinzufuegen(lat, lng, ''); };
+  fb.onclick = () => { popupZu(); favHinzufuegen(lat, lng, name || ''); };
   div.appendChild(fb);
+}
+map.on('click', e => {
+  if(e.originalEvent && e.originalEvent._altGeklickt) return;
+  // Ist ein Fenster offen, schließt ein Tipp auf die Karte nur das Fenster
+  if(aktPopup){ popupZu(); return; }
+  if(navAktiv) return;
+  const {lat, lng} = e.lngLat;
+  const div = document.createElement('div');
+  punktKnoepfe(div, lat, lng, '');
   popup(lat, lng, div);
 });
+// Dialoge: Tipp neben das Fenster schließt es
+for(const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if(e.target === d) d.close(); });
 
 /* ---------- Ortssuche (Nominatim, nur auf Enter) ---------- */
 function parseKoord(t){ const m = t.trim().match(/^(-?\d{1,2}(?:[.,]\d+)?)\s*[,; ]\s*(-?\d{1,3}(?:[.,]\d+)?)$/);
