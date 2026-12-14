@@ -332,6 +332,14 @@ const FARBEN = {
 const FARB_EIGENSCHAFT = {fill:'fill-color', line:'line-color'};
 const SCHRIFT = 1.35;
 // Alternativen: je eine eigene Farbe (nicht Blau/Gelb = Autobahn/Bundesstraße, nicht Grün = Hauptroute, nicht Rot = Sperrung)
+// Routenlinie: in der Übersicht schmal, während der Fahrt breit
+function routenBreite(nav){
+  const w = (a, b) => ['interpolate', ['linear'], ['zoom'], 8, a, 16, b];
+  const set = (id, v) => { try{ if(map.getLayer(id)) map.setPaintProperty(id, 'line-width', v); }catch(e){} };
+  set('route', nav ? w(6, 15) : w(3, 7));
+  set('route-rand', nav ? w(9, 22) : w(5, 11));
+  set('route-glow', nav ? w(16, 38) : w(8, 18));
+}
 const ALT_FARBEN = ['#7c3aed', '#db2777', '#0891b2', '#a16207'];   // Vergrößerung der Kartenbeschriftung
 let routenKoord = null, vergleichKoord = null;
 const leer = {type:'FeatureCollection', features:[]};
@@ -388,6 +396,7 @@ map.on('style.load', () => {
     paint:{'line-color':'#ffffff', 'line-width':['interpolate', ['linear'], ['zoom'], 8, 9, 16, 22]}}, vor);
   map.addLayer({id:'route', type:'line', source:'route', layout:{'line-join':'round', 'line-cap':'round'},
     paint:{'line-color':'#00b860', 'line-width':['interpolate', ['linear'], ['zoom'], 8, 6, 16, 15]}}, vor);
+  routenBreite(typeof navAktiv !== 'undefined' && navAktiv);
   tagFarben = null; pruefeNacht(true);
 });
 
@@ -1146,7 +1155,7 @@ async function startNav(){
   if(!navigator.geolocation) return status('Kein GPS verfügbar');
   navAktiv = true; folgen = true; angesagt = {}; abseitsZaehler = 0; zeigeIdx = -1;
   $('nav').style.display = 'block';
-  drehModus(true); nordKnopf(); lichtKnopf(); map.jumpTo({zoom:17.6, pitch:E.nordenOben ? 0 : 45, padding:navPadding()});
+  drehModus(true); nordKnopf(); lichtKnopf(); routenBreite(true); map.jumpTo({zoom:17.6, pitch:E.nordenOben ? 0 : 45, padding:navPadding()});
   merkeZiel(); setzeLinie('alt', null); altRoutes = [];
   Object.assign(A, {padding:null, start:false, fix:null, letzt:0, zoom:17.6, neigung:45, uebergangBis:0, routeNeu:false, naechstB:Infinity});
   $('btnZentrieren').classList.remove('aus');
@@ -1168,7 +1177,7 @@ function stopNav(){
   try{ wakeLock && wakeLock.release(); }catch(e){} wakeLock = null;
   speechSynthesis.cancel();
   $('nav').style.display = 'none';
-  drehModus(false);
+  drehModus(false); routenBreite(false);
   routeLeeren();
 }
 /* Nach dem Beenden: Route, Punkte und Listen entfernen -> freie Karte */
