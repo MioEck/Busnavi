@@ -275,8 +275,6 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   <div class="feld">Strecke statt Zeit <span id="eStreckeW"></span><input id="eStrecke" type="range" min="0" max="1" step="0.1" style="width:130px"></div>
   <div class="erkl">Standard 0,3 (bewährt: Wahlstedt → ZOB über Horner Kreisel). 0 = nur Fahrzeit zählt, 0,5 = Zeit und Kilometer gleich, höher = kürzere Wege bevorzugen.</div>
   <h2 style="margin-top:16px">Anzeige</h2>
-  <div class="feld">Alle Alternativen zeigen<input id="eAlleAlt" type="checkbox"></div>
-  <div class="erkl">An: alle Alternativen von Valhalla (bis zu 2), ohne Filter. Aus: nur eine, die höchstens 20 % / 15 min länger ist und wirklich anders verläuft.</div>
   <div class="feld">Vergleichsroute zeigen<input id="eVergleich" type="checkbox"></div>
   <div class="erkl">Berechnet zusätzlich die Route mit dem anderen Profil (grau gestrichelt).</div>
   <div class="feld">Sprachansagen<input id="eTon" type="checkbox"></div>
@@ -748,7 +746,7 @@ async function berechneInnen(){
     route = baueRoute(trip);
     zeichneRoute();
     altGeliefert = letzteAlternativen.length;
-    altRoutes = E.alleAlt ? letzteAlternativen.map(baueRoute) : [sinnvolleAlternative(route, letzteAlternativen)].filter(Boolean);
+    altRoutes = letzteAlternativen.map(baueRoute);   // Filter: bereinigeAlternativen()
     setzeLinie('alt', altRoutes.length ? altRoutes.map(r => r.form) : null);
     verkehrPlanung(route);
     zeigeErgebnis();
@@ -795,6 +793,35 @@ function sinnvolleAlternative(haupt, trips){
   }
   return beste;
 }
+/* Strenger Filter für ALLE angezeigten Alternativen: höchstens 2, jede ohne Bedenken fahrbar
+   - keine Hilfsrouten (durch Sperrung, mit Spielstraße/Tempo 30)
+   - keine Route durch eine Sperrung oder einen schweren Stau
+   - höchstens 20 % bzw. 15 min langsamer und höchstens 25 % mehr km
+   - mindestens 1 km und 15 % der Strecke wirklich anders als die Hauptroute UND als die andere Alternative */
+const HILFS = ['Durch die Sperrung', 'Mit Spielstraße', 'Mit Tempo-30-Strecke'];
+function andersAnteil(a, b){
+  const ges = a.kum[a.kum.length - 1]; let anders = 0, n = 0;
+  for(let e = 50; e < ges; e += 100){ n++; if(abstandZuRoute(punktBeiRoute(a, e), b) > 40) anders++; }
+  return {m:anders * 100, anteil:n ? anders / n : 0};
+}
+function verschieden(a, b){ const x = andersAnteil(a, b); return x.m >= 1000 && x.anteil >= 0.15; }
+function bereinigeAlternativen(){
+  if(!route) return;
+  const stau = verkehrVerzoegerung(0), haupt = route.zeit + stau;
+  const ok = [];
+  for(const a of altRoutes){
+    if(HILFS.includes(a.label)) continue;
+    if(a.zeit > haupt * 1.2 || a.zeit - haupt > 15 * 60) continue;
+    if(a.km > route.km * 1.25) continue;
+    if((VK.roh || []).length && aufRouteFiltern(a, VK.roh).some(lohntUmfahrung)) continue;
+    if(a._vgl !== route){ a._vgl = route; a._anders = verschieden(a, route); }
+    if(!a._anders) continue;
+    if(ok.some(b => !verschieden(a, b))) continue;
+    ok.push(a);
+    if(ok.length === 2) break;
+  }
+  altRoutes = ok;
+}
 function punktBeiRoute(r, e){
   const k = r.kum, f = r.form; let lo = 0, hi = k.length - 1;
   while(hi - lo > 1){ const mi = (lo + hi) >> 1; if(k[mi] <= e) lo = mi; else hi = mi; }
@@ -803,9 +830,10 @@ function punktBeiRoute(r, e){
 }
 let altGeliefert = 0, altGruende = [];
 function zeigeAlt(){
+  if(!navAktiv){ bereinigeAlternativen(); setzeLinie('alt', altRoutes.length ? altRoutes.map(r => r.form) : null); }
   const info = $('sumAltInfo');
   if(info) info.textContent = (!altRoutes.length && !navAktiv && route && !punkte.via)
-    ? (altGeliefert ? `Keine sinnvolle Alternative – verworfen: ${altGruende.join(', ')}. Alle zeigen: ⚙ › „Alle Alternativen zeigen“.` : 'Valhalla hat für diese Strecke keine Alternative geliefert') : '';
+    ? (altGeliefert ? 'Keine sinnvolle Alternative zu dieser Route.' : 'Valhalla hat für diese Strecke keine Alternative geliefert') : '';
   if(!altRoutes.length || navAktiv){ $('sumAlt').innerHTML = ''; return; }
   $('sumAlt').innerHTML = altRoutes.map((a, i) => {
     const dz = Math.round((a.zeit - (route.zeit + verkehrVerzoegerung(0))) / 60);   // Hauptroute inkl. gemeldeter Staus
@@ -1677,7 +1705,7 @@ $('favDatei').onchange = async e => {
 
 /* ---------- Einstellungsdialog ---------- */
 const eFelder = {profil:'eProfil', laenge:'eLaenge', breite:'eBreite', hoehe:'eHoehe', gewicht:'eGewicht', speed:'eSpeed',
-  hgv:'eHgv', achslast:'eAchslast', achsen:'eAchsen', vergleich:'eVergleich', alleAlt:'eAlleAlt', genau:'eGenau', spiel:'eSpiel', t30meiden:'eT30', abbiegen:'eAbbiegen', autobahn:'eAutobahn', strecke:'eStrecke', ton:'eTon', nacht:'eNacht', t100:'eT100', ttKey:'eTtKey', server:'eServer'};
+  hgv:'eHgv', achslast:'eAchslast', achsen:'eAchsen', vergleich:'eVergleich', genau:'eGenau', spiel:'eSpiel', t30meiden:'eT30', abbiegen:'eAbbiegen', autobahn:'eAutobahn', strecke:'eStrecke', ton:'eTon', nacht:'eNacht', t100:'eT100', ttKey:'eTtKey', server:'eServer'};
 function fuelleDialog(w){ for(const [k, id] of Object.entries(eFelder)){ const el = $(id); if(el.type === 'checkbox') el.checked = !!w[k]; else el.value = w[k]; } }
 const zeigeRegler = () => { $('eAutobahnW').textContent = String($('eAutobahn').value).replace('.', ','); $('eStreckeW').textContent = String($('eStrecke').value).replace('.', ','); };
 $('eAutobahn').oninput = zeigeRegler; $('eStrecke').oninput = zeigeRegler;
