@@ -330,7 +330,9 @@ const FARBEN = {
   water:'#8cc8f2', waterway_river:'#559de9', waterway_other:'#559de9', waterway_tunnel:'#559de9'
 };
 const FARB_EIGENSCHAFT = {fill:'fill-color', line:'line-color'};
-const SCHRIFT = 1.35;   // Vergrößerung der Kartenbeschriftung
+const SCHRIFT = 1.35;
+// Alternativen: je eine eigene Farbe (nicht Blau/Gelb = Autobahn/Bundesstraße, nicht Grün = Hauptroute, nicht Rot = Sperrung)
+const ALT_FARBEN = ['#7c3aed', '#db2777', '#0891b2', '#a16207'];   // Vergrößerung der Kartenbeschriftung
 let routenKoord = null, vergleichKoord = null;
 const leer = {type:'FeatureCollection', features:[]};
 const linie = koord => koord ? {type:'Feature', properties:{}, geometry:{type:'LineString', coordinates:koord.map(p => [p[1], p[0]])}} : leer;
@@ -369,7 +371,7 @@ map.on('style.load', () => {
   map.addLayer({id:'alt-rand', type:'line', source:'alt', layout:{'line-join':'round', 'line-cap':'round'},
     paint:{'line-color':'#ffffff', 'line-width':['interpolate', ['linear'], ['zoom'], 8, 5, 16, 12]}}, vor);
   map.addLayer({id:'alt', type:'line', source:'alt', layout:{'line-join':'round', 'line-cap':'round'},
-    paint:{'line-color':'#5aa0d8', 'line-width':['interpolate', ['linear'], ['zoom'], 8, 3, 16, 8], 'line-opacity':.9}}, vor);
+    paint:{'line-color':['match', ['get', 'i'], 0, ALT_FARBEN[0], 1, ALT_FARBEN[1], 2, ALT_FARBEN[2], ALT_FARBEN[3]], 'line-width':['interpolate', ['linear'], ['zoom'], 8, 4, 16, 10], 'line-opacity':.95}}, vor);
   map.on('click', 'alt', e => { if(e.originalEvent) e.originalEvent._altGeklickt = true; const f = e.features && e.features[0]; nimmAlternative(f ? +f.properties.i : 0); });
   map.on('mouseenter', 'alt', () => map.getCanvas().style.cursor = 'pointer');
   map.on('mouseleave', 'alt', () => map.getCanvas().style.cursor = '');
@@ -800,7 +802,7 @@ function zeigeAlt(){
     const dz = Math.round((a.zeit - (route.zeit + verkehrVerzoegerung(0))) / 60);   // Hauptroute inkl. gemeldeter Staus
     const dzText = dz === 0 ? 'gleich schnell' : (dz > 0 ? '+' : '−') + Math.abs(dz) + ' min';
     const name = a.label || ('Alternative' + (altRoutes.length > 1 ? ' ' + (i + 1) : ''));
-    return `<div class="altZeile" data-i="${i}" role="button" tabindex="0"><span class="strich"></span><span class="t">${name}: ${fmtZeit(a.zeit)} (${dzText}) · ${fmtKm(a.km)}</span><button class="klein">Nehmen</button></div>`;
+    return `<div class="altZeile" data-i="${i}" role="button" tabindex="0"><span class="strich" style="background:${ALT_FARBEN[Math.min(i, 3)]}"></span><span class="t">${name}: ${fmtZeit(a.zeit)} (${dzText}) · ${fmtKm(a.km)}</span><button class="klein">Nehmen</button></div>`;
   }).join('');
 }
 function nimmAlternative(i){
