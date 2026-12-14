@@ -574,6 +574,33 @@ function kodiere(pts){
   return o;
 }
 /* Tempolimits, Straßenklassen und -namen entlang der Route (Valhalla trace_attributes) */
+/* Spielstraßen komplett meiden: Valhalla nimmt sie trotz use_living_streets=0 manchmal.
+   Liegt eine Spielstraße mitten auf der Route (nicht direkt an Start/Ziel), wird sie gesperrt und neu gerechnet.
+   Bereits umfahrene Sperrungen bleiben dabei gesperrt. */
+async function spielstrassenMeiden(r){
+  if(!E.spiel || r.spielGeprueft || !r.abschnitte || navAktiv || (r.spielTiefe || 0) >= 2) return;
+  r.spielGeprueft = true;
+  const ges = r.kum[r.kum.length - 1];
+  const teile = r.abschnitte.filter(a => /living/.test(a.nutzung) && a.von > 150 && a.bis < ges - 150 && a.bis - a.von > 20);
+  if(!teile.length) return;
+  const polys = (r.spielPolys || []).slice();   // in Runde 2 bleiben die Spielstraßen aus Runde 1 gesperrt
+  for(const a of teile){
+    const pts = []; for(let e = a.von + 10; e < a.bis - 10; e += 40) pts.push(punktBeiRoute(r, e));
+    pts.push(punktBeiRoute(r, a.bis - 10));
+    for(let i = 1; i < pts.length; i++) polys.push(kasten([pts[i-1], pts[i]], 12));
+  }
+  for(const m of (VK.gemieden || [])) polys.push(...sperrPolygone(m, 15));
+  try{
+    const anf = anfrage(orteListe(), E.profil); anf.exclude_polygons = polys;
+    const trip = await valhalla(anf);
+    if(route !== r || navAktiv) return;
+    const neu = baueRoute(trip); neu.label = r.label; neu.spielTiefe = (r.spielTiefe || 0) + 1; neu.spielPolys = polys;
+    r.label = 'Mit Spielstraße'; altRoutes.unshift(r); route = neu;
+    setzeLinie('route', route.form); setzeLinie('alt', altRoutes.map(x => x.form));
+    verkehrNeuFiltern(); zeigeErgebnis(); ladeStreckenInfo(route);
+    status('Spielstraße umfahren', 2000);
+  }catch(e){ /* nicht vermeidbar: Hinweis bleibt stehen */ }
+}
 async function ladeStreckenInfo(r){
   try{
     const d = await anServer(Object.assign({encoded_polyline:kodiere(r.form), shape_match:'walk_or_snap',
@@ -584,7 +611,7 @@ async function ladeStreckenInfo(r){
     if(d.shape){ const f = dekodiere(d.shape); kum = [0]; for(let i = 1; i < f.length; i++) kum.push(kum[i-1] + dist(f[i-1], f[i])); }
     const k = i => kum[Math.min(Math.max(i | 0, 0), kum.length - 1)];
     r.abschnitte = d.edges.map(e => ({von:k(e.begin_shape_index), bis:k(e.end_shape_index), tempo:+e.speed_limit || 0, klasse:e.road_class || '', nutzung:e.use || '', namen:e.names || []}));
-    if(!navAktiv && route === r) zeigeErgebnis();   // Hinweise zu Spielstraßen / Tempo 30 nachtragen
+    if(!navAktiv && route === r){ zeigeErgebnis(); spielstrassenMeiden(r); }   // Hinweise nachtragen, ggf. Spielstraßen umfahren
   }catch(e){ /* ohne Zusatzinfos weiterfahren */ }
 }
 function abschnittBei(e){
@@ -1400,7 +1427,7 @@ async function umfahrungBerechnen(meldungen, startOrt){
   return r;
 }
 async function verkehrPlanung(r){
-  VK.roh = []; VK.meldungen = []; VK.fehler = ''; VK.umfahren = ''; VK.umfahrFehler = ''; VK.diag = []; setzeVerkehrKarte();
+  VK.roh = []; VK.meldungen = []; VK.fehler = ''; VK.umfahren = ''; VK.umfahrFehler = ''; VK.diag = []; VK.gemieden = []; setzeVerkehrKarte();
   if(!E.ttKey.trim()){ zeigeVerkehrListe(); return; }
   VK.laeuft = true; zeigeVerkehrListe();
   try{
@@ -1423,7 +1450,7 @@ async function verkehrPlanung(r){
         if(route === r){
           if(schwerListe.some(x => x.art === 8)){
             // Straße gesperrt: Umfahrung wird zur Hauptroute, die alte bleibt als Alternative
-            r.label = 'Durch die Sperrung'; altRoutes.unshift(r); route = u; VK.umfahren = schwerListe.map(meldungsText).join(' · ');
+            r.label = 'Durch die Sperrung'; altRoutes.unshift(r); route = u; VK.gemieden = schwerListe.slice(); VK.umfahren = schwerListe.map(meldungsText).join(' · ');
             setzeLinie('route', route.form); ladeStreckenInfo(route); verkehrNeuFiltern();
             status('Sperrung auf der Route – Umfahrung gewählt', 3000);
           } else altRoutes.push(u);
