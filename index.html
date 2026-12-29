@@ -64,14 +64,18 @@ body.nacht #nav{--nb:#1f2933;--nt:#fff;--hell:#2a3642;--g2:#a9b4bf}
 .spur{width:36px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--hell);color:var(--g2);opacity:.55}
 .spur.aktiv{opacity:1;background:var(--nt);color:var(--nb)}
 .spur svg{width:24px;height:24px}
-#navUnten{position:fixed;z-index:1000;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+#navUnten{position:fixed;z-index:1000;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"ang ang ang" "mitte mitte mitte" "tempo . ziel";column-gap:10px;align-items:end}
+#navAngebot{grid-area:ang;margin-bottom:10px}
+#navMitte{grid-area:mitte;margin-bottom:10px}
 #navMitte{display:flex;align-items:center;gap:8px}
 #navStrBox{flex:1;min-width:0;display:flex;justify-content:center}
 #navStrasse{max-width:100%;background:rgba(31,41,51,.9);color:#fff;border-radius:20px;padding:7px 16px;font-weight:700;font-size:15px;display:flex;gap:8px;align-items:center;white-space:nowrap;overflow:hidden}
 #nav .rund{background:var(--nb);color:var(--nt);box-shadow:0 4px 12px rgba(0,0,0,.22)}
 #btnZentrieren{visibility:hidden}
 #btnZentrieren.aus{visibility:visible;background:#ffd000;color:#1b1f24}
-#navLeiste{background:var(--nb);color:var(--nt);border-radius:26px;box-shadow:0 8px 22px rgba(0,0,0,.22);padding:12px 18px;display:flex;align-items:center;gap:14px}
+#navLeiste{display:contents}
+#navTempoBox,#navZielBox{background:var(--nb);color:var(--nt);border-radius:24px;box-shadow:0 8px 22px rgba(0,0,0,.22);padding:10px 16px}
+#navTempoBox{grid-area:tempo;display:flex;align-items:center;gap:10px}
 #limit{width:66px;height:66px;flex:none;border-radius:50%;box-sizing:border-box;background:#fff;color:#111;border:7px solid #d92d20;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:26px;line-height:1}
 #limit small{font-size:9px;font-weight:700;margin-top:1px}
 #tempo{display:flex;flex-direction:column;line-height:1;font-weight:800;border-radius:14px;padding:4px 6px}
@@ -79,8 +83,34 @@ body.nacht #nav{--nb:#1f2933;--nt:#fff;--hell:#2a3642;--g2:#a9b4bf}
 #tempo small{font-size:13px;font-weight:600;color:var(--g2);margin-top:2px}
 #tempo.zuSchnell{background:#b42318;color:#fff}
 #tempo.zuSchnell small{color:#fff}
-#navTrenner{width:1px;align-self:stretch;background:var(--hell);margin:0 2px}
-#navZielBox{flex:1;min-width:0;text-align:right;line-height:1}
+#navZielBox{grid-area:ziel;min-width:0;text-align:right;line-height:1}
+/* Quer / breiter Bildschirm: Anweisung schmal links, unten alles in einer Reihe */
+@media (orientation:landscape) and (min-width:600px){
+  #navOben{align-items:flex-start;right:auto;width:min(440px, 46vw)}
+  #navPille{border-radius:28px;align-self:stretch}
+  #navSpuren{align-self:center}
+  #navUnten{grid-template-areas:"ang ang ang" "tempo mitte ziel"}
+  #navMitte{margin:0 0 4px}
+}
+/* Wenig Höhe (Handy quer): alles kompakter */
+@media (max-height:500px){
+  #navOben{top:calc(8px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left))}
+  #navUnten{bottom:calc(8px + env(safe-area-inset-bottom));left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right))}
+  #navPille{padding:5px 14px 5px 5px;gap:10px}
+  #navKachel{width:46px;height:46px}
+  #navPfeil svg{width:34px;height:34px}
+  #navDist{font-size:24px}
+  #navText{font-size:14px}
+  #navDanach{display:none}
+  #navTempoBox,#navZielBox{padding:6px 12px;border-radius:18px}
+  #limit{width:48px;height:48px;border-width:5px;font-size:19px}
+  #tempo span,#navAnkunft{font-size:30px}
+  #tempo small{font-size:11px}
+  .navKlein{font-size:10px}
+  #navRestZeile{font-size:12px}
+  #nav .rund{width:46px;height:46px}
+  .spur{width:30px;height:28px}
+}
 .navKlein{font-size:12px;font-weight:700;color:var(--g2);letter-spacing:.5px}
 #navAnkunft{font-size:44px;font-weight:800;letter-spacing:-1px;margin:3px 0}
 #navRestZeile{font-size:14px;font-weight:600;color:var(--g2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -229,9 +259,10 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
       <button class="rund" id="btnMenue" aria-label="Menü"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7 H20 M4 12 H20 M4 17 H20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
     </div>
     <div id="navLeiste">
-      <div id="limit" hidden aria-label="Erlaubte Geschwindigkeit"><span id="limitZahl"></span><small id="limitBus"></small></div>
-      <div id="tempo" aria-label="Aktuelle Geschwindigkeit"><span id="tempoZahl">–</span><small>km/h</small></div>
-      <div id="navTrenner"></div>
+      <div id="navTempoBox">
+        <div id="limit" hidden aria-label="Erlaubte Geschwindigkeit"><span id="limitZahl"></span><small id="limitBus"></small></div>
+        <div id="tempo" aria-label="Aktuelle Geschwindigkeit"><span id="tempoZahl">–</span><small>km/h</small></div>
+      </div>
       <div id="navZielBox">
         <div class="navKlein">ANKUNFT</div>
         <div id="navAnkunft">–</div>
