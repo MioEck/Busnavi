@@ -508,6 +508,7 @@ map.on('style.load', () => {
   map.addLayer({id:'alt', type:'line', source:'alt', layout:{'line-join':'round', 'line-cap':'round'},
     paint:{'line-color':['match', ['get', 'i'], 0, ALT_FARBEN[0], 1, ALT_FARBEN[1], 2, ALT_FARBEN[2], ALT_FARBEN[3]], 'line-width':['interpolate', ['linear'], ['zoom'], 8, 4, 16, 10], 'line-opacity':.95}}, vor);
   try{ map.moveLayer('sat', 'alt-rand'); }catch(e){}
+  satOrig = null; if(E.sat) setTimeout(satSchrift, 0);
   map.on('click', 'alt', e => { if(e.originalEvent) e.originalEvent._altGeklickt = true; const f = e.features && e.features[0]; nimmAlternative(f ? +f.properties.i : 0); });
   map.on('mouseenter', 'alt', () => map.getCanvas().style.cursor = 'pointer');
   map.on('mouseleave', 'alt', () => map.getCanvas().style.cursor = '');
@@ -573,6 +574,37 @@ function setzeKartenNacht(nacht){
     const v = nacht ? nachtFarbe(l, e) : tagFarben[k];
     if(v !== null && v !== undefined){ try{ map.setPaintProperty(l.id, e, v); }catch(x){} }
   }
+  if(E.sat && !satSchrift.inArbeit) satSchrift();
+}
+/* Beschriftungen auf dem Luftbild: weiß mit dunklem Rand, damit sie lesbar sind */
+const SAT_TEXT = {'text-color':'#ffffff', 'text-halo-color':'rgba(0,0,0,0.85)', 'text-halo-width':2, 'text-halo-blur':0.5};
+let satOrig = null;
+function satSchrift(){
+  const style = map.getStyle && map.getStyle(); if(!style || !Array.isArray(style.layers)) return;
+  satSchrift.inArbeit = true;
+  try{
+    if(E.sat){
+      if(!tagFarben) setzeKartenNacht(nachtJetzt);     // Tagesfarben merken, bevor sie überschrieben werden
+      // Schlichte, fette Schrift statt kursiver, gesperrter Großbuchstaben (Schriftname aus dem Kartenstil übernommen)
+      let fett = null;
+      for(const l of style.layers){ const f = l.layout && l.layout['text-font']; if(Array.isArray(f) && typeof f[0] === 'string' && /Bold/.test(f[0])){ fett = [f[0]]; break; } }
+      const lay = {'text-letter-spacing':0, 'text-transform':'none'}; if(fett) lay['text-font'] = fett;
+      if(!satOrig){
+        satOrig = {};
+        for(const l of style.layers) if(l.type === 'symbol' && l.layout && l.layout['text-field'] !== undefined){
+          for(const e of Object.keys(SAT_TEXT)){ try{ satOrig['P|' + l.id + '|' + e] = map.getPaintProperty(l.id, e); }catch(x){} }
+          for(const e of Object.keys(lay)){ try{ satOrig['L|' + l.id + '|' + e] = map.getLayoutProperty(l.id, e); }catch(x){} }
+        }
+      }
+      for(const k of Object.keys(satOrig)){ const [t, id, e] = k.split('|');
+        try{ if(t === 'P') map.setPaintProperty(id, e, SAT_TEXT[e]); else if(e in lay) map.setLayoutProperty(id, e, lay[e]); }catch(x){} }
+    } else if(satOrig){
+      for(const [k, v] of Object.entries(satOrig)){ const [t, id, e] = k.split('|');
+        try{ if(t === 'P') map.setPaintProperty(id, e, v); else map.setLayoutProperty(id, e, v); }catch(x){} }
+      satOrig = null;
+      setzeKartenNacht(nachtJetzt);
+    }
+  } finally { satSchrift.inArbeit = false; }
 }
 const ICON_AUTO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 A9 9 0 0 0 12 21 Z" fill="currentColor"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const ICON_SONNE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2 V4.5 M12 19.5 V22 M2 12 H4.5 M19.5 12 H22 M4.9 4.9 L6.7 6.7 M17.3 17.3 L19.1 19.1 M4.9 19.1 L6.7 17.3 M17.3 6.7 L19.1 4.9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -705,6 +737,7 @@ $('mDkv').onclick = () => extraUmschalten('dkv');
 function satUmschalten(){
   E.sat = !E.sat; speichern('busnavi_einst', E); extraKnoepfe();
   try{ map.setLayoutProperty('sat', 'visibility', E.sat ? 'visible' : 'none'); }catch(e){}
+  satSchrift();
 }
 $('mSat').onclick = satUmschalten;
 $('ebSat').onclick = satUmschalten;
