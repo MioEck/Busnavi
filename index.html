@@ -508,6 +508,25 @@ map.on('style.load', () => {
   map.addLayer({id:'alt', type:'line', source:'alt', layout:{'line-join':'round', 'line-cap':'round'},
     paint:{'line-color':['match', ['get', 'i'], 0, ALT_FARBEN[0], 1, ALT_FARBEN[1], 2, ALT_FARBEN[2], ALT_FARBEN[3]], 'line-width':['interpolate', ['linear'], ['zoom'], 8, 4, 16, 10], 'line-opacity':.95}}, vor);
   try{ map.moveLayer('sat', 'alt-rand'); }catch(e){}
+  // Flüsse und Bäche hervorheben (über dem Luftbild, unter der Route): große Flüsse von weit draußen, Bäche erst nah dran
+  try{
+    const st = map.getStyle(), vq = Object.keys(st.sources).find(k => st.sources[k].type === 'vector');
+    let schrift = null;
+    for(const l of st.layers){ const f = l.layout && l.layout['text-font']; if(Array.isArray(f) && typeof f[0] === 'string' && /Regular/.test(f[0])){ schrift = [f[0]]; break; } }
+    if(vq){
+      const klasse = k => ['match', ['get', 'class'], k, true, false];
+      map.addLayer({id:'fluss', type:'line', source:vq, 'source-layer':'waterway', minzoom:7, filter:['any', klasse('river'), klasse('canal')],
+        layout:{'line-join':'round', 'line-cap':'round'}, paint:{'line-color':'#1e7fe0', 'line-width':['interpolate', ['linear'], ['zoom'], 7, 1.5, 10, 2.5, 14, 5, 17, 9]}}, 'alt-rand');
+      map.addLayer({id:'bach', type:'line', source:vq, 'source-layer':'waterway', minzoom:11, filter:klasse('stream'),
+        layout:{'line-join':'round', 'line-cap':'round'}, paint:{'line-color':'#3b95ea', 'line-width':['interpolate', ['linear'], ['zoom'], 11, 1, 14, 2.5, 17, 4]}}, 'alt-rand');
+      map.addLayer({id:'graben', type:'line', source:vq, 'source-layer':'waterway', minzoom:14, filter:['any', klasse('ditch'), klasse('drain')],
+        layout:{'line-join':'round', 'line-cap':'round'}, paint:{'line-color':'#5aa7ee', 'line-width':1.5}}, 'alt-rand');
+      const nameEbene = (id, filter, minzoom) => map.addLayer({id, type:'symbol', source:vq, 'source-layer':'waterway', minzoom, filter:['all', ['has', 'name'], filter],
+        layout:{'symbol-placement':'line', 'text-field':['get', 'name'], 'text-font':schrift, 'text-size':14, 'symbol-spacing':350, 'text-max-angle':30},
+        paint:{'text-color':'#0b4f9c', 'text-halo-color':'#ffffff', 'text-halo-width':1.6}});
+      if(schrift){ nameEbene('fluss-name', ['any', klasse('river'), klasse('canal')], 10); nameEbene('bach-name', klasse('stream'), 13); }
+    }
+  }catch(e){}
   satOrig = null; if(E.sat) setTimeout(satSchrift, 0);
   map.on('click', 'alt', e => { if(e.originalEvent) e.originalEvent._altGeklickt = true; const f = e.features && e.features[0]; nimmAlternative(f ? +f.properties.i : 0); });
   map.on('mouseenter', 'alt', () => map.getCanvas().style.cursor = 'pointer');
