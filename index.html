@@ -84,6 +84,19 @@ body.nacht #nav{--nb:#1f2933;--nt:#fff;--hell:#2a3642;--g2:#a9b4bf}
 #navText{font-size:17px;font-weight:600;line-height:1.25;color:#d9dee3}
 #navText .ziele{color:#fff}
 #navDanach{font-size:13px;color:#a9b4bf}
+#spurGross{align-self:stretch;position:relative;border-radius:22px;overflow:hidden;background:#cdd9e3;box-shadow:0 10px 26px rgba(0,0,0,.28)}
+body.nacht #spurGross{background:#121a22}
+#spurGross[hidden]{display:none}
+#spurGross>svg{display:block;width:100%;height:auto}
+#spurGross .sgSchilder{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+#spurGross .sgSchild{border:2px solid currentColor;border-radius:6px;padding:4px 8px;font-size:14px;font-weight:700;line-height:1.25;display:flex;gap:8px;align-items:flex-start;box-shadow:0 2px 6px rgba(0,0,0,.4);max-width:70%}
+#spurGross .sgSchild.blau{background:#1a62c7;color:#fff}
+#spurGross .sgSchild.gelb{background:#ffd000;color:#1b1f24}
+#spurGross .sgSchild.weiss{background:#fff;color:#1b1f24}
+#spurGross .sgSchild .nr{background:#fff;color:#1a62c7;border-radius:4px;padding:0 5px;font-weight:800;margin-right:5px}
+#spurGross .sgSchild .ri{font-size:18px;line-height:1}
+#spurGross .sgFort{position:absolute;left:0;right:0;bottom:0;height:6px;background:rgba(0,0,0,.15)}
+#spurGross .sgFort div{height:100%;background:#00b860;width:0}
 #navSpuren{display:none;gap:4px;background:var(--nb);border-radius:12px;padding:5px;box-shadow:0 6px 16px rgba(0,0,0,.18)}
 .spur{width:36px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--hell);color:var(--g2);opacity:.55}
 .spur.aktiv{opacity:1;background:var(--nt);color:var(--nb)}
@@ -134,6 +147,8 @@ body.nacht #nav{--nb:#1f2933;--nt:#fff;--hell:#2a3642;--g2:#a9b4bf}
   #navRestZeile{font-size:12px}
   #nav .rund{width:46px;height:46px}
   .spur{width:30px;height:28px}
+  #spurGross>svg{height:120px}
+  #spurGross .sgSchild{font-size:12px;padding:2px 6px}
 }
 .navKlein{font-size:12px;font-weight:700;color:var(--g2);letter-spacing:.5px}
 #navAnkunft{font-size:44px;font-weight:800;letter-spacing:-1px;margin:3px 0}
@@ -277,6 +292,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
       </div>
     </div>
     <div id="navSpuren"></div>
+    <div id="spurGross" hidden></div>
   </div>
   <div id="navUnten">
     <div id="navAngebot"></div>
@@ -1206,6 +1222,7 @@ function zeigeAnweisung(n){
   if(/motorway/.test(kl(vor)) || /motorway/.test(kl(nach)) || refs.some(r => r[0] === 'A') || nummer.length) stil = 'sblau';
   else if(/residential|service|unclassified|living/.test(kl(nach))) stil = 'sweiss';
   if(n.type === 4 || n.type === 5 || n.type === 6) stil = 'sweiss';
+  spurSchild = {stil, refs, nummer, ziele:(richtung.length ? richtung : ausfName), name:(n.street_names || [])[0] || '', typ:n.type};
   
   const ziele = richtung.length ? richtung : ausfName;
   if(ziele.length || nummer.length){
@@ -1258,10 +1275,64 @@ function spurSvg(maske){
   if(!inhalt) inhalt = '<path d="M24 44 V10" stroke="currentColor" stroke-width="5" stroke-linecap="round" opacity=".5"/>';
   return svg48(inhalt);
 }
-let zeigeIdx = -1;
-function zeigeSpuren(m){
+let zeigeIdx = -1, spurSchild = null, spurGrossFuer = null, spurGrossNacht = null;
+/* Große Spuransicht (gezeichnet, nicht die echte Kreuzung): Straße in Perspektive, Zielspuren grün, Wegweiser darüber */
+const SPUR_GROSS_M = 500;
+function spurGrossSvg(m){
+  const W = 366, H = 250, top = 78, n = m.lanes.length, xb0 = 14, xb1 = 352, xt0 = 183 - 6 * n - 13, xt1 = 183 + 6 * n + 13;
+  const aktiv = m.lanes.map(l => !!(l.active || l.valid));
+  const nacht = document.body.classList.contains('nacht');
+  const F = nacht ? {h1:'#2c3a48', h2:'#121a22', land:'#3d5a3f', lo:.55, str:'#4a5563', grau:'#7b8794'} : {h1:'#eaf1f6', h2:'#cdd9e3', land:'#9fd08c', lo:.85, str:'#5b6673', grau:'#9aa5b1'};
+  const t = m.type, rechts = t === 18 || t === 20 || t === 23, links = t === 19 || t === 21 || t === 24;
+  let g = `<defs><linearGradient id="sgHi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${F.h1}"/><stop offset="1" stop-color="${F.h2}"/></linearGradient></defs>` +
+    `<rect width="${W}" height="${H}" fill="url(#sgHi)"/><path d="M0 ${top} H${W} V${H} H0 Z" fill="${F.land}" opacity="${F.lo}"/>`;
+  if(rechts) g += `<path d="M${xb1 - 60} ${H} Q${xt1 + 30} 150 ${W} 96 L${W} 128 Q${xt1 + 70} 170 ${xb1 + 30} ${H} Z" fill="${F.str}"/>`;
+  if(links) g += `<path d="M${xb0 + 60} ${H} Q${xt0 - 30} 150 0 100 L0 132 Q${xt0 - 70} 172 ${xb0 - 30} ${H} Z" fill="${F.str}"/>`;
+  g += `<path d="M${xb0} ${H} L${xt0} ${top} L${xt1} ${top} L${xb1} ${H} Z" fill="${F.str}"/>`;
+  const xb = i => xb0 + (xb1 - xb0) * i / n, xt = i => xt0 + (xt1 - xt0) * i / n;
+  aktiv.forEach((a, i) => { if(a) g += `<path d="M${xb(i).toFixed(1)} ${H} L${xt(i).toFixed(1)} ${top} L${xt(i + 1).toFixed(1)} ${top} L${xb(i + 1).toFixed(1)} ${H} Z" fill="#00b860" opacity=".55"/>`; });
+  for(let i = 0; i <= n; i++){
+    const rand = i === 0 || i === n;
+    g += `<path d="M${xb(i).toFixed(1)} ${H} L${xt(i).toFixed(1)} ${top}" stroke="#fff" stroke-width="${rand ? 3 : 2.5}"${rand ? '' : ' stroke-dasharray="14 12"'}/>`;
+  }
+  const gr = Math.min(64, (xb1 - xb0) / n * 0.75);
+  m.lanes.forEach((l, i) => {
+    const cx = (xb(i) + xb(i + 1)) / 2, x = cx - (cx - 183) * 0.18 - gr / 2;
+    const inhalt = spurSvg(l.directions | 0).replace('<svg viewBox="0 0 48 48" style="color:inherit">', '').replace(/<\/svg>$/, '').replace(/stroke-width="5"/g, 'stroke-width="7"');
+    g += `<svg x="${x.toFixed(1)}" y="${(H - 18 - gr).toFixed(1)}" width="${gr.toFixed(1)}" height="${gr.toFixed(1)}" viewBox="0 0 48 48" style="color:${aktiv[i] ? '#fff' : F.grau}">${inhalt}</svg>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${g}</svg>`;
+}
+function spurGrossSchild(m){
+  const s = spurSchild; if(!s) return '';
+  const farbe = s.stil === 'sblau' ? 'blau' : s.stil === 'sweiss' ? 'weiss' : 'gelb';
+  const t = m.type, ri = [15, 14, 16, 19, 21, 24, 26].includes(t) ? '↖' : [10, 9, 11, 18, 20, 23].includes(t) ? '↗' : '↑';
+  const zeilen = [...s.refs, ...s.ziele.slice(0, 2)];
+  if(!zeilen.length && s.name) zeilen.push(s.name);
+  if(!zeilen.length) return '';
+  const nr = s.nummer.length ? `<span class="nr">${esc(s.nummer[0])}</span>` : '';
+  const sch = `<div class="sgSchild ${farbe}"><div>${nr}${zeilen.map(z => `<div>${esc(z)}</div>`).join('')}</div><div class="ri">${ri}</div></div>`;
+  return ri === '↗' ? `<div></div>${sch}` : sch;
+}
+function zeigeSpurGross(m, bis, idx){
+  const nachtJetzt = document.body.classList.contains('nacht');
+  if(spurGrossNacht !== nachtJetzt){ spurGrossNacht = nachtJetzt; spurGrossFuer = null; }
+  const el = $('spurGross');
+  if(!m){ if(!el.hidden){ el.hidden = true; el.innerHTML = ''; spurGrossFuer = null; } return false; }
+  if(spurGrossFuer !== idx){
+    spurGrossFuer = idx;
+    el.innerHTML = spurGrossSvg(m) + `<div class="sgSchilder">${spurGrossSchild(m)}</div><div class="sgFort"><div></div></div>`;
+    el.hidden = false;
+  }
+  el.querySelector('.sgFort div').style.width = Math.round(Math.min(1, Math.max(0, 1 - bis / SPUR_GROSS_M)) * 100) + '%';
+  return true;
+}
+function zeigeSpuren(m, bis, idx){
   const el = $('navSpuren');
-  if(!m || !Array.isArray(m.lanes) || m.lanes.length < 2){ el.style.display = 'none'; el.innerHTML = ''; return; }
+  const hatSpuren = m && Array.isArray(m.lanes) && m.lanes.length >= 2;
+  if(hatSpuren && bis !== undefined && bis <= SPUR_GROSS_M && zeigeSpurGross(m, bis, idx)){ el.style.display = 'none'; return; }
+  zeigeSpurGross(null);
+  if(!hatSpuren){ el.style.display = 'none'; el.innerHTML = ''; return; }
   el.innerHTML = m.lanes.map(l => {
     const nutzbar = l.active || l.valid || 0;
     return `<div class="spur${nutzbar ? ' aktiv' : ''}">${spurSvg(l.directions | 0)}</div>`;
@@ -1525,7 +1596,7 @@ function gpsUpdate(pos){
   if(zeigeIdx !== idx) zeigeAnweisung(n);
   zeigeStrasse(aufR ? abschnittBei(r0.entlang) : null, route.man[Math.max(0, idx - 1)], aufR);
   if(zeigeIdx !== idx){ zeigeIdx = idx; $('navPfeil').innerHTML = symbol(n); }
-  zeigeSpuren(bis < 2000 ? n : null);
+  zeigeSpuren(bis < 2000 ? n : null, bis, idx);
   const n2 = route.man[idx + 1];
   $('navDanach').textContent = n2 && (route.kum[n2.b] - route.kum[n.b]) < 300 ? 'Danach: ' + n2.instruction : '';
   if(n.type === 4 || n.type === 5 || n.type === 6){ if(bis < 40 && !angesagt[idx + 'z']){ angesagt[idx + 'z'] = 1; sprich(n.verbal_pre_transition_instruction || n.instruction); } }
