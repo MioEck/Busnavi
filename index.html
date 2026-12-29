@@ -511,8 +511,12 @@ map.on('style.load', () => {
   // Flüsse und Bäche hervorheben (über dem Luftbild, unter der Route): große Flüsse von weit draußen, Bäche erst nah dran
   try{
     const st = map.getStyle(), vq = Object.keys(st.sources).find(k => st.sources[k].type === 'vector');
-    let schrift = null;
-    for(const l of st.layers){ const f = l.layout && l.layout['text-font']; if(Array.isArray(f) && typeof f[0] === 'string' && /Regular/.test(f[0])){ schrift = [f[0]]; break; } }
+    let schrift = null, fettS = null;
+    for(const l of st.layers){ const f = l.layout && l.layout['text-font']; if(!Array.isArray(f) || typeof f[0] !== 'string') continue;
+      if(!schrift && /Regular/.test(f[0])) schrift = [f[0]]; if(!fettS && /Bold/.test(f[0])) fettS = [f[0]]; }
+    if(fettS) schrift = fettS;
+    // Alte, blasse kursive Gewässernamen des Kartenstils ausblenden – eigene, gut lesbare kommen unten dazu
+    for(const l of st.layers) if(l.type === 'symbol' && l['source-layer'] === 'waterway'){ try{ map.setLayoutProperty(l.id, 'visibility', 'none'); }catch(e){} }
     if(vq){
       const klasse = k => ['match', ['get', 'class'], k, true, false];
       map.addLayer({id:'fluss', type:'line', source:vq, 'source-layer':'waterway', minzoom:7, filter:['any', klasse('river'), klasse('canal')],
@@ -522,8 +526,8 @@ map.on('style.load', () => {
       map.addLayer({id:'graben', type:'line', source:vq, 'source-layer':'waterway', minzoom:14, filter:['any', klasse('ditch'), klasse('drain')],
         layout:{'line-join':'round', 'line-cap':'round'}, paint:{'line-color':'#5aa7ee', 'line-width':1.5}}, 'alt-rand');
       const nameEbene = (id, filter, minzoom) => map.addLayer({id, type:'symbol', source:vq, 'source-layer':'waterway', minzoom, filter:['all', ['has', 'name'], filter],
-        layout:{'symbol-placement':'line', 'text-field':['get', 'name'], 'text-font':schrift, 'text-size':14, 'symbol-spacing':350, 'text-max-angle':30},
-        paint:{'text-color':'#0b4f9c', 'text-halo-color':'#ffffff', 'text-halo-width':1.6}});
+        layout:{'symbol-placement':'line', 'text-field':['get', 'name'], 'text-font':schrift, 'text-size':['interpolate', ['linear'], ['zoom'], 10, 14, 15, 17], 'text-letter-spacing':0.04, 'symbol-spacing':400, 'text-max-angle':30},
+        paint:{'text-color':'#08356b', 'text-halo-color':'#ffffff', 'text-halo-width':2.4, 'text-halo-blur':0.3}});
       if(schrift){ nameEbene('fluss-name', ['any', klasse('river'), klasse('canal')], 10); nameEbene('bach-name', klasse('stream'), 13); }
     }
   }catch(e){}
