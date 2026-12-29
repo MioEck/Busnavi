@@ -28,6 +28,30 @@ button{font-size:15px;border:0;border-radius:10px;padding:10px 12px;background:v
 button.haupt{background:var(--blau);color:#fff;font-weight:600}
 button.klein{padding:8px 10px;font-size:14px}
 button:disabled{opacity:.5}
+/* ---- Planung: modern, neutral ---- */
+#planer{--pf:#f1f3f5;--pt:#1f2933;--pg:#52606d;background:#fff;color:var(--pt);border-radius:22px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:10px}
+body.nacht #planer{--pf:#2a3642;--pt:#fff;--pg:#a9b4bf;background:#1f2933}
+@media (min-width:700px){#planer,#planerKlein{right:auto;width:440px;left:12px;top:calc(12px + env(safe-area-inset-top))}#planerKlein{box-sizing:border-box}}
+#planer .pFelder{position:relative;display:flex;flex-direction:column;gap:8px}
+#planer .pLinie{position:absolute;left:12px;top:30px;bottom:30px;border-left:2px dotted #c3cad1}
+#planer .zeile{margin:0;gap:10px}
+#planer .zeile input{height:48px;box-sizing:border-box;border:2px solid transparent;border-radius:14px;background:var(--pf);color:var(--pt);padding:0 14px;font-size:16px;font-weight:500;outline:none}
+#planer .zeile input:focus{border-color:var(--pt);background:transparent}
+#planer .zeile input::placeholder{color:var(--pg);font-weight:400}
+#planer .lbl{width:26px;height:26px;font-size:12px;position:relative;z-index:1;box-shadow:0 0 0 3px #fff}
+body.nacht #planer .lbl{box-shadow:0 0 0 3px #1f2933}
+.pIcon{width:48px;height:48px;flex:none;border-radius:14px;padding:0;background:var(--pf);color:var(--pt);display:flex;align-items:center;justify-content:center}
+.pIcon svg{width:22px;height:22px}
+.pChips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pChip{height:62px;border-radius:16px;padding:4px;background:var(--pf);color:var(--pt);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:13px;font-weight:700}
+.pChip svg{width:24px;height:24px}
+.pChip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#btnRoute{height:54px;border-radius:16px;background:#1f2933;color:#fff;font-size:17px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:10px}
+#btnRoute svg{width:22px;height:22px}
+body.nacht #btnRoute{background:#fff;color:#1f2933}
+#planer #treffer:empty{display:none}
+#planer #treffer:not(:empty){background:var(--pf);border-radius:14px;padding:2px 8px}
+#planer .treffer{border-color:rgba(0,0,0,.08)}
 .reihe{display:flex;gap:6px;flex-wrap:wrap}
 .reihe>*{flex:1}
 #treffer{max-height:40vh;overflow:auto}
@@ -126,7 +150,7 @@ body.nacht #nav{--nb:#1f2933;--nt:#fff;--hell:#2a3642;--g2:#a9b4bf}
 .kachel .ki svg{width:28px;height:28px;display:block}
 .kachel .kt{text-align:center;line-height:1.15;max-width:100%;hyphens:manual}
 .kachel.breit{grid-column:span 2}
-#ebenen{position:fixed;right:8px;top:max(200px,30%);z-index:900;display:flex;flex-direction:column;gap:8px}
+#ebenen{position:fixed;right:8px;bottom:calc(120px + env(safe-area-inset-bottom));z-index:900;display:flex;flex-direction:column;gap:8px}
 body:has(#nav[style*="block"]) #ebenen{display:none}
 .ebKnopf{width:54px;height:54px;border-radius:14px;border:0;padding:0;background:#fff;color:#1f2933;box-shadow:0 4px 12px rgba(0,0,0,.22);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:800;font-size:10px}
 .ebKnopf svg{width:22px;height:22px}
@@ -197,17 +221,20 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 
 <!-- Routenplaner -->
 <div id="planer" class="panel">
-  <div class="zeile"><span class="lbl l-s">S</span><input id="inStart" placeholder="Start: leer = mein Standort" enterkeyhint="search"><button class="klein" id="btnGps" title="Mein Standort">📍</button></div>
-  <div class="zeile" id="zeileVia" style="display:none"><span class="lbl l-v">V</span><input id="inVia" placeholder="Über (z. B. Horner Kreisel)" enterkeyhint="search"><button class="klein" id="btnViaWeg" title="Zwischenziel entfernen">✕</button></div>
-  <div class="zeile"><span class="lbl l-z">Z</span><input id="inZiel" placeholder="Ziel" enterkeyhint="search"><button class="klein" id="btnTausch" title="Start und Ziel tauschen">⇅</button></div>
-  <div id="treffer"></div>
-  <div class="reihe">
-    <button class="klein" id="btnVia">+ Über</button>
-    <button class="klein" id="btnFav" style="flex:none;padding:8px 14px">★</button>
-    <button class="klein" id="btnLicht2" style="flex:none;padding:6px 10px" aria-label="Hell, dunkel oder automatisch"></button>
-    <button class="klein" id="btnEinst">⚙ Bus</button>
-    <button class="haupt" id="btnRoute">Route berechnen</button>
+  <div class="pFelder">
+    <div class="pLinie"></div>
+    <div class="zeile"><span class="lbl l-s">S</span><input id="inStart" placeholder="Start – leer = mein Standort" enterkeyhint="search"><button class="pIcon" id="btnGps" title="Mein Standort" aria-label="Mein Standort"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2 V5 M12 19 V22 M2 12 H5 M19 12 H22" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+    <div class="zeile" id="zeileVia" style="display:none"><span class="lbl l-v">V</span><input id="inVia" placeholder="Über (z. B. Horner Kreisel)" enterkeyhint="search"><button class="pIcon" id="btnViaWeg" title="Zwischenziel entfernen" aria-label="Zwischenziel entfernen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+    <div class="zeile"><span class="lbl l-z">Z</span><input id="inZiel" placeholder="Wohin?" enterkeyhint="search"><button class="pIcon" id="btnTausch" title="Start und Ziel tauschen" aria-label="Start und Ziel tauschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 V20 M8 4 L4 8 M8 4 L12 8 M16 20 V4 M16 20 L12 16 M16 20 L20 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
   </div>
+  <div id="treffer"></div>
+  <div class="pChips">
+    <button class="pChip" id="btnVia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 V19 M5 12 H19" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Über</span></button>
+    <button class="pChip" id="btnFav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L14.7 8.6 L20.8 9.4 L16.3 13.6 L17.5 19.7 L12 16.7 L6.5 19.7 L7.7 13.6 L3.2 9.4 L9.3 8.6 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Favoriten</span></button>
+    <button class="pChip" id="btnLicht2" aria-label="Hell, dunkel oder automatisch"></button>
+    <button class="pChip" id="btnEinst"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 11 H20 M8 21 V18 M16 21 V18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="14.5" r="1.2" fill="currentColor"/><circle cx="16" cy="14.5" r="1.2" fill="currentColor"/></svg><span>Bus</span></button>
+  </div>
+  <button class="haupt" id="btnRoute"><span>Route berechnen</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 H19 M13 6 L19 12 L13 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 </div>
 
 <!-- Ergebnis -->
@@ -527,7 +554,7 @@ function setzeKartenNacht(nacht){
 const ICON_AUTO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 A9 9 0 0 0 12 21 Z" fill="currentColor"/><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const ICON_SONNE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2 V4.5 M12 19.5 V22 M2 12 H4.5 M19.5 12 H22 M4.9 4.9 L6.7 6.7 M17.3 17.3 L19.1 19.1 M4.9 19.1 L6.7 17.3 M17.3 6.7 L19.1 4.9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const ICON_MOND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5 A8.5 8.5 0 1 1 9.5 4 A6.8 6.8 0 0 0 20 14.5 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
-function lichtKnopf(){ const i = E.nacht === 'an' ? ICON_MOND : E.nacht === 'aus' ? ICON_SONNE : ICON_AUTO; const b2 = $('btnLicht2'); if(b2) b2.innerHTML = i;
+function lichtKnopf(){ const i = E.nacht === 'an' ? ICON_MOND : E.nacht === 'aus' ? ICON_SONNE : ICON_AUTO; const b2 = $('btnLicht2'); if(b2) b2.innerHTML = i + '<span>Licht</span>';
   kachelSetzen('btnLicht', i, E.nacht === 'an' ? 'Licht: Dunkel' : E.nacht === 'aus' ? 'Licht: Hell' : 'Licht: Auto', false); }
 // Umschalten: Automatisch -> Hell -> Dunkel -> Automatisch
 function lichtWechsel(){
