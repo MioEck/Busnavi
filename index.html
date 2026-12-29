@@ -1214,6 +1214,8 @@ function zeigeAnweisung(n){
   const refs = [...new Set(namen.concat(zweige).map(x => (x.match(/^\s*([AB])\s?(\d+[a-z]?)\s*$/) || []).slice(1).join(' ')).filter(Boolean))];
   let text = n.instruction || '';
   for(const r of refs){ const muster = r.replace(' ', '\\s?'); text = text.replace(new RegExp('\\s*/\\s*' + muster + '\\b|\\b' + muster + '\\s*/\\s*', 'g'), ''); }
+  // L- und K-Nummern weglassen, wenn ein Straßenname dabeisteht ("Segeberger Straße/K 102" -> "Segeberger Straße")
+  text = text.replace(/\s*\/\s*[LK]\s?\d+[a-z]?\b/g, '').replace(/\b[LK]\s?\d+[a-z]?\s*\/\s*/g, '').replace(/\.\s*$/, '');
   // Schildfarbe: Autobahn blau, innerorts-typische Straßen weiß, sonst gelb
   const vor = route && route.abschnitte ? abschnittBei(Math.max(0, route.kum[n.b] - 60)) : null;
   const nach = route && route.abschnitte ? abschnittBei(route.kum[Math.min(n.b, route.kum.length - 1)] + 60) : null;
@@ -1598,7 +1600,7 @@ function gpsUpdate(pos){
   if(zeigeIdx !== idx){ zeigeIdx = idx; $('navPfeil').innerHTML = symbol(n); }
   zeigeSpuren(bis < 2000 ? n : null, bis, idx);
   const n2 = route.man[idx + 1];
-  $('navDanach').textContent = n2 && (route.kum[n2.b] - route.kum[n.b]) < 300 ? 'Danach: ' + n2.instruction : '';
+  $('navDanach').textContent = '';   // „Danach“ nicht anzeigen (gewünscht)
   if(n.type === 4 || n.type === 5 || n.type === 6){ if(bis < 40 && !angesagt[idx + 'z']){ angesagt[idx + 'z'] = 1; sprich(n.verbal_pre_transition_instruction || n.instruction); } }
   else {
     if(bis < 1500 && bis > 700 && !angesagt[idx + 'a'] && n.verbal_transition_alert_instruction){ angesagt[idx + 'a'] = 1; sprich(`In ${bis > 1000 ? 'einem Kilometer' : Math.round(bis / 100) * 100 + ' Metern'}: ${n.verbal_transition_alert_instruction}`); }
