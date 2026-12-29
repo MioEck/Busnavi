@@ -326,9 +326,10 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
       <button class="kachel" id="mVerkehr"><span class="ki"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L22 20 H2 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9 V14 M12 16.5 V17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="kt">Verkehr</span></button>
       <button class="kachel" id="mBusP"><span class="ki"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 17 V7 H13 A3 3 0 0 1 13 13 H9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></span><span class="kt">Bus­parkplätze</span></button>
       <button class="kachel" id="mDkv"><span class="ki"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21 V5 A2 2 0 0 1 7 3 H13 A2 2 0 0 1 15 5 V21 Z M3 21 H17 M7 8 H13 M15 10 H17 A2 2 0 0 1 19 12 V17 A1.5 1.5 0 0 0 22 17 V8 L19 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></span><span class="kt">DKV / UTA</span></button>
+      <button class="kachel" id="mSat"><span class="ki"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9 L9 4 L13 8 L8 13 Z M11 16 L16 11 L20 15 L15 20 Z M10.5 10.5 L13.5 13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M5 19 A5 5 0 0 1 5 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="kt">Satellit</span></button>
       <button class="kachel" id="mNeuesZiel"><span class="ki"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 C12 21 5 14 5 9 A7 7 0 0 1 19 9 C19 14 12 21 12 21 Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="9" r="2.5" fill="currentColor"/></svg></span><span class="kt">Neues Ziel</span></button>
       <button class="kachel" id="mEinst"><span class="ki"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2 V6 M12 18 V22 M2 12 H6 M18 12 H22 M4.9 4.9 L7.7 7.7 M16.3 16.3 L19.1 19.1 M4.9 19.1 L7.7 16.3 M16.3 7.7 L19.1 4.9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="kt">Einstellungen</span></button>
-      <button class="kachel rot breit" id="btnStopNav"><span class="ki"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span><span class="kt">Beenden</span></button>
+      <button class="kachel rot" id="btnStopNav"><span class="ki"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span><span class="kt">Beenden</span></button>
       </div>
     </div>
   </div>
@@ -343,6 +344,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 <div id="ebenen">
   <button class="ebKnopf" id="ebBusP" aria-label="Busparkplätze ein- oder ausblenden"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 17 V7 H13 A3 3 0 0 1 13 13 H9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg><span>Bus-P</span></button>
   <button class="ebKnopf" id="ebDkv" aria-label="Tankstellen mit DKV oder UTA ein- oder ausblenden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21 V5 A2 2 0 0 1 7 3 H13 A2 2 0 0 1 15 5 V21 Z M3 21 H17 M7 8 H13 M15 10 H17 A2 2 0 0 1 19 12 V17 A1.5 1.5 0 0 0 22 17 V8 L19 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg><span>DKV/UTA</span></button>
+  <button class="ebKnopf" id="ebSat" aria-label="Satellitenbild ein- oder ausblenden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9 L9 4 L13 8 L8 13 Z M11 16 L16 11 L20 15 L15 20 Z M10.5 10.5 L13.5 13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M5 19 A5 5 0 0 1 5 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Satellit</span></button>
 </div>
 <div id="status"></div>
 
@@ -419,7 +421,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 'use strict';
 /* ---------- Einstellungen ---------- */
 const STANDARD = {profil:'bus', laenge:13, breite:2.55, hoehe:3.75, gewicht:12, speed:98, hgv:true,
-  achslast:'', achsen:'', vergleich:true, alleAlt:true, genau:false, spiel:true, t30meiden:false, abbiegen:5, autobahn:0.5, strecke:0.3, ton:true, nordenOben:false, nacht:'auto', t100:true, ttKey:'', busP:false, dkv:false, server:'https://valhalla1.openstreetmap.de'};
+  achslast:'', achsen:'', vergleich:true, alleAlt:true, genau:false, spiel:true, t30meiden:false, abbiegen:5, autobahn:0.5, strecke:0.3, ton:true, nordenOben:false, nacht:'auto', t100:true, ttKey:'', busP:false, dkv:false, sat:false, server:'https://valhalla1.openstreetmap.de'};
 function laden(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
 function speichern(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 let E = Object.assign({}, STANDARD, laden('busnavi_einst', {}));
@@ -497,10 +499,15 @@ map.on('style.load', () => {
   map.addSource('vergleich', {type:'geojson', data:linie(vergleichKoord)});
   map.addSource('route', {type:'geojson', data:linie(routenKoord)});
   map.addSource('alt', {type:'geojson', data:altDaten()});
+  // Satellitenbild (Esri World Imagery) unter Route und Beschriftungen, per Schalter ein/aus
+  map.addSource('sat', {type:'raster', tiles:['https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:19,
+    attribution:'Luftbild: Esri, Vantor, Earthstar Geographics'});
+  map.addLayer({id:'sat', type:'raster', source:'sat', layout:{visibility:E.sat ? 'visible' : 'none'}});
   map.addLayer({id:'alt-rand', type:'line', source:'alt', layout:{'line-join':'round', 'line-cap':'round'},
     paint:{'line-color':'#ffffff', 'line-width':['interpolate', ['linear'], ['zoom'], 8, 5, 16, 12]}}, vor);
   map.addLayer({id:'alt', type:'line', source:'alt', layout:{'line-join':'round', 'line-cap':'round'},
     paint:{'line-color':['match', ['get', 'i'], 0, ALT_FARBEN[0], 1, ALT_FARBEN[1], 2, ALT_FARBEN[2], ALT_FARBEN[3]], 'line-width':['interpolate', ['linear'], ['zoom'], 8, 4, 16, 10], 'line-opacity':.95}}, vor);
+  try{ map.moveLayer('sat', 'alt-rand'); }catch(e){}
   map.on('click', 'alt', e => { if(e.originalEvent) e.originalEvent._altGeklickt = true; const f = e.features && e.features[0]; nimmAlternative(f ? +f.properties.i : 0); });
   map.on('mouseenter', 'alt', () => map.getCanvas().style.cursor = 'pointer');
   map.on('mouseleave', 'alt', () => map.getCanvas().style.cursor = '');
@@ -685,6 +692,7 @@ map.on('moveend', () => { clearTimeout(exTimer); exTimer = setTimeout(extraLaden
 function extraKnoepfe(){
   $('ebBusP').classList.toggle('an', !!E.busP); $('ebDkv').classList.toggle('an', !!E.dkv);
   $('mBusP').classList.toggle('an', !!E.busP); $('mDkv').classList.toggle('an', !!E.dkv);
+  $('mSat').classList.toggle('an', !!E.sat); $('ebSat').classList.toggle('an', !!E.sat);
 }
 function extraUmschalten(a){
   E[a] = !E[a]; speichern('busnavi_einst', E); extraKnoepfe(); setzeExtra();
@@ -694,6 +702,12 @@ $('ebBusP').onclick = () => extraUmschalten('busP');
 $('ebDkv').onclick = () => extraUmschalten('dkv');
 $('mBusP').onclick = () => extraUmschalten('busP');
 $('mDkv').onclick = () => extraUmschalten('dkv');
+function satUmschalten(){
+  E.sat = !E.sat; speichern('busnavi_einst', E); extraKnoepfe();
+  try{ map.setLayoutProperty('sat', 'visibility', E.sat ? 'visible' : 'none'); }catch(e){}
+}
+$('mSat').onclick = satUmschalten;
+$('ebSat').onclick = satUmschalten;
 extraKnoepfe();
 map.on('load', () => { if(E.busP || E.dkv) extraLaden(); });
 map.on('click', 'extra', e => {
